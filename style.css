@@ -49,6 +49,9 @@ label{display:block;font-weight:650;margin:12px 0 4px}
 .stat>div{flex:1;background:var(--pri-l);border-radius:14px;padding:10px;text-align:center}
 .stat b{display:block;font-size:1.4rem;color:var(--pri-d)}
 .tag{display:inline-block;font-size:.78rem;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--acc-l);color:#9a3f16;margin-right:6px}
+a.unitcard{display:block;color:inherit;text-decoration:none}
+.tag.own{background:#e6e2f6;color:#493c8a}
+select{min-height:50px}
 .opt{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border-color:var(--line);margin:8px 0;font-weight:600}
 .opt.right{background:var(--ok-l);border-color:var(--ok)}
 .opt.wrong{background:var(--bad-l);border-color:var(--bad)}
