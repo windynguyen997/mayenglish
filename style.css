@@ -111,3 +111,10 @@ nav#tabs a[aria-current="page"]{color:var(--pri)}
 .ipa.center{text-align:center}
 .opt .ipa{font-size:.85rem;opacity:.9}
 .bub .ipa{font-size:.85rem}
+nav#tabs a{font-size:.68rem;padding:8px 1px 7px}
+details.gsec{margin:8px 0}
+details.gsec>summary{font-weight:700;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;cursor:pointer;min-height:46px}
+details.gsec[open]>summary{background:var(--pri-l);margin-bottom:8px}
+.gram .gnote{margin:6px 0}
+.gram .listrow{border-top:1px dashed var(--line);padding-top:6px}
+input[type=search]{width:100%;min-height:46px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;font-size:1rem}

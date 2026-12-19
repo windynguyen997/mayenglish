@@ -76,13 +76,14 @@ function setLessons(obj) {
   LESSONS = obj; IPAMAP = null; localStorage.setItem(LESSON_KEY, JSON.stringify(obj));
 }
 try { const t = localStorage.getItem(LESSON_KEY); if (t) LESSONS = JSON.parse(t); } catch (e) { LESSONS = null; }
-const isU = g => /^U\d+$/.test(g || '');
-const unitOf = g => (LESSONS && LESSONS.units.find(u => u.n === +String(g).slice(1))) || null;
+const isU = g => /^[UL]\d+$/.test(g || '');
+const unitOf = g => !LESSONS ? null : String(g)[0] === 'L' ? ((LESSONS.class || []).find(c => c.n === +String(g).slice(1)) || null) : (LESSONS.units.find(u => u.n === +String(g).slice(1)) || null);
+const className = c => c.n >= 100 ? 'Chủ đề: ' + c.t : `Buổi ${c.n}: ${c.t}`;
 const words = g => isU(g) ? ((unitOf(g) || { v: [] }).v.map(v => [v.w, v.vi, v.ex, v.src, v.m])) : g === 'Mine' ? state.custom.words : D.vocab[g] || [];
 const sents = g => isU(g) ? ((unitOf(g) || { speak: [] }).speak) : g === 'Mine' ? state.custom.sentences : D.sentences[g] || [];
 const sk = (g, w) => g + '|' + w[0];
-const groupName = id => { if (isU(id)) { const u = unitOf(id); return u ? `Bài ${u.n}: ${u.vi}` : id; } return (GROUPS.find(g => g.id === id) || {}).name || id; };
-const srcTag = w => w[3] === 'script' ? h('span', { class: 'tag' }, 'Câu trong script') : w[3] === 'own' ? h('span', { class: 'tag own' }, 'Câu tớ đặt') : null;
+const groupName = id => { if (isU(id)) { const u = unitOf(id); return !u ? id : id[0] === 'L' ? className(u) : `Bài ${u.n}: ${u.vi}`; } return (GROUPS.find(g => g.id === id) || {}).name || id; };
+const srcTag = w => w[3] === 'class' ? h('span', { class: 'tag' }, 'Câu trong file buổi học') : w[3] === 'script' ? h('span', { class: 'tag' }, 'Câu trong script') : w[3] === 'own' ? h('span', { class: 'tag own' }, 'Câu tớ đặt') : null;
 async function unlockLessons(pw) {
   const r = await fetch('lessons.enc', { cache: 'no-store' });
   if (!r.ok) throw new Error('nofile');
@@ -91,6 +92,15 @@ async function unlockLessons(pw) {
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(j.salt), iterations: j.iter, hash: 'SHA-256' }, k0, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(j.iv) }, key, b64(j.data));
   setLessons(JSON.parse(new TextDecoder().decode(buf)));
+  try { localStorage.setItem(LESSON_KEY + '.iv', j.iv); localStorage.setItem(LESSON_KEY + '.pw', pw); } catch (e) { /* bỏ qua */ }
+}
+async function refreshLessons() {
+  try {
+    const pw = localStorage.getItem(LESSON_KEY + '.pw'); if (!pw || !LESSONS) return;
+    const r = await fetch('lessons.enc', { cache: 'no-store' }); if (!r.ok) return;
+    const j = await r.json(); if (j.iv === localStorage.getItem(LESSON_KEY + '.iv')) return;
+    await unlockLessons(pw); route();
+  } catch (e) { /* giữ bản đang có */ }
 }
 function srcSelect(cur, onPick, extra) {
   const sel = h('select', { 'aria-label': 'Chọn nguồn học', onchange: e => onPick(e.target.value) });
@@ -98,6 +108,8 @@ function srcSelect(cur, onPick, extra) {
     const og = h('optgroup', { label: 'Bài học theo sách' });
     LESSONS.units.forEach(u => og.append(h('option', { value: 'U' + u.n, selected: cur === 'U' + u.n }, `Bài ${u.n}: ${u.vi}`)));
     sel.append(og);
+    const cl = (LESSONS.class || []).filter(c => c.v.length || c.speak.length);
+    if (cl.length) { const og3 = h('optgroup', { label: 'Buổi học với giáo viên' }); cl.forEach(c => og3.append(h('option', { value: 'L' + c.n, selected: cur === 'L' + c.n }, className(c)))); sel.append(og3); }
   }
   const og2 = h('optgroup', { label: 'Bộ chung' });
   GROUPS.filter(g => !extra || extra.includes(g.id)).forEach(g => og2.append(h('option', { value: g.id, selected: cur === g.id }, g.name)));
@@ -159,6 +171,7 @@ const TABS = [
   ['home', 'Trang chủ', 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
   ['lessons', 'Bài học', 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13M9 7h6'],
   ['vocab', 'Từ vựng', 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 8h8M8 12h8M8 16h5'],
+  ['grammar', 'Ngữ pháp', 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'],
   ['speak', 'Nghe-nói', 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3'],
   ['play', 'Chơi', 'M6 12h4M8 10v4M15 13h.01M18 11h.01M7 6h10a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-1l-2-2h-4l-2 2H7a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4z'],
   ['quiz', 'Bài tập', 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9']
@@ -172,7 +185,7 @@ TABS.forEach(([id, label, path]) => {
 });
 let cleanup = null;
 const main = document.getElementById('main');
-const VIEWS = { home: homeView, lessons: lessonsView, unit: unitView, vocab: vocabView, speak: speakView, talk: talkView, quiz: quizView, test: testView };
+const VIEWS = { home: homeView, lessons: lessonsView, unit: unitView, class: classView, grammar: grammarView, vocab: vocabView, speak: speakView, talk: talkView, quiz: quizView, test: testView };
 function route() {
   if (cleanup) { try { cleanup(); } catch (e) { /* bỏ qua */ } cleanup = null; }
   if (hasTTS) speechSynthesis.cancel();
@@ -180,7 +193,7 @@ function route() {
   const [id, arg] = (location.hash.replace('#/', '') || 'home').split('/');
   const v = VIEWS[id] || homeView;
   nav.querySelectorAll('a').forEach(a => a.removeAttribute('aria-current'));
-  const tabId = (id === 'unit' || id === 'story') ? 'lessons' : (VIEWS[id] ? id : 'home');
+  const tabId = (id === 'unit' || id === 'story' || id === 'class') ? 'lessons' : (VIEWS[id] ? id : 'home');
   const cur = nav.querySelector(`a[data-id="${tabId}"]`); if (cur) cur.setAttribute('aria-current', 'page');
   main.replaceChildren(); window.scrollTo(0, 0);
   v(arg);
@@ -269,6 +282,47 @@ function lockCard() {
     h('p', { class: 'mute' }, 'Chỉ cần nhập một lần. Máy sẽ nhớ bài học, và trình duyệt có thể đề nghị lưu mật khẩu: cậu bấm Lưu.'),
     h('details', null, h('summary', null, 'Hoặc nạp bằng file bài học'), h('div', { style: 'margin-top:8px' }, file)));
 }
+/* ---------- Buổi học với giáo viên và ngữ pháp ---------- */
+function needClassData() {
+  main.append(h('h1', null, 'Buổi học với giáo viên'),
+    h('p', { class: 'mute' }, LESSONS ? 'Có nội dung mới. Nhập mật khẩu một lần để cập nhật.' : 'Nội dung này nằm trong bài học đã khóa. Nhập mật khẩu để mở.'), lockCard());
+}
+function gramCard(s) {
+  return h('div', { class: 'card gram' }, h('b', null, s.t),
+    ...(s.n || []).map(t => h('p', { class: 'gnote' }, t)),
+    ...(s.ex || []).map(e => h('div', { class: 'listrow' }, h('div', { class: 't' }, e, ipaEl(e)), spk(e, false, 'Nghe'))));
+}
+function classView(n) {
+  if (!LESSONS || !LESSONS.class) { needClassData(); return; }
+  const c = LESSONS.class.find(x => x.n === +n); if (!c) { go('lessons'); return; }
+  const g = 'L' + c.n; const btns = [];
+  if (c.v.length) btns.push(h('button', { onclick: () => { state.vgroup = g; save(); go('vocab'); } }, `Học từ vựng (${c.v.length})`));
+  if (c.v.length >= 4) btns.push(h('button', { onclick: () => { state.vgroup = g; save(); go('quiz'); } }, 'Ôn tập theo câu'));
+  if (c.speak.length) btns.push(h('button', { class: 'ghost', onclick: () => { state.sgroup = g; save(); go('speak'); } }, `Luyện nói (${c.speak.length})`));
+  if (c.v.length >= 4) btns.push(h('button', { class: 'ghost', onclick: () => { state.pgroup = g; save(); go('play'); } }, '🎮 Chơi game'));
+  main.append(h('button', { class: 'ghost', onclick: () => go('lessons') }, '← Tất cả bài'),
+    h('div', { class: 'hero', style: 'background:linear-gradient(135deg,#7bb7a8,#1f6f64);margin-top:10px' }, h('div', { class: 'heroicon', 'aria-hidden': 'true' }, '🧑‍🏫'),
+      h('div', null, h('div', { class: 'heroch' }, c.n >= 100 ? 'Chủ đề' : 'Buổi ' + c.n), h('div', { class: 'herot' }, c.t))),
+    h('div', { class: 'grid2' }, ...btns));
+  if (c.gram.length) main.append(h('h2', null, 'Ghi chú ngữ pháp và cách nói'));
+  c.gram.forEach(s => main.append(gramCard(s)));
+}
+function grammarView() {
+  if (!LESSONS || !LESSONS.class) { needClassData(); return; }
+  const list = h('div'); const q = h('input', { type: 'search', placeholder: 'Tìm trong ngữ pháp, ví dụ: wish, prefer, would rather', 'aria-label': 'Tìm trong ngữ pháp' });
+  const lowTxt = s => (s.t + ' ' + (s.n || []).join(' ') + ' ' + (s.ex || []).join(' ')).toLowerCase();
+  function paint() {
+    const key = q.value.trim().toLowerCase(); list.replaceChildren(); let total = 0;
+    LESSONS.class.filter(c => c.gram.length).forEach(c => {
+      const gs = key ? c.gram.filter(s => lowTxt(s).includes(key)) : c.gram; if (!gs.length) return; total += gs.length;
+      const d = h('details', { class: 'gsec' }, h('summary', null, className(c), h('span', { class: 'mute' }, `  (${gs.length})`)), ...gs.map(gramCard));
+      if (key) d.open = true; list.append(d);
+    });
+    if (!total) list.append(h('p', { class: 'mute' }, 'Không thấy mục nào khớp.'));
+  }
+  q.addEventListener('input', paint); paint();
+  main.append(h('h1', null, 'Ngữ pháp'), h('p', { class: 'mute' }, 'Ghi chú rút từ các buổi học với giáo viên. Bấm tên buổi để mở. Bấm loa để nghe ví dụ.'), h('div', { style: 'margin:8px 0' }, q), list);
+}
 function lessonsView() {
   main.append(h('h1', null, 'Bài học theo sách'));
   if (!LESSONS) {
@@ -286,7 +340,13 @@ function lessonsView() {
       h('div', { class: 'ut' }, h('span', { class: 'tag' }, 'Bài ' + u.n), h('b', null, u.vi), h('div', { class: 'mute' }, u.en))),
       h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(100 * learned / ws.length)}%` })), h('div', { class: 'mute' }, `${learned}/${ws.length} từ đã thuộc · Truyện: ${sc ? '⭐'.repeat(sc) : 'chưa đọc'}`)));
   });
-  main.append(h('button', { class: 'bad', onclick: () => { if (confirm('Gỡ bài học khỏi máy này? Muốn học lại phải nhập mật khẩu.')) { localStorage.removeItem(LESSON_KEY); LESSONS = null; route(); } } }, 'Gỡ bài học khỏi máy này'));
+  if (LESSONS.class && LESSONS.class.length) {
+    main.append(h('h2', null, 'Buổi học với giáo viên'), h('p', { class: 'mute' }, 'Từ vựng, câu luyện nói và ghi chú ngữ pháp rút từ file học của bạn.'),
+      h('a', { href: '#/grammar', class: 'card unitcard' }, h('b', null, '📝 Ghi chú ngữ pháp'), h('div', { class: 'mute' }, 'Tất cả mục ngữ pháp, chia theo buổi, có tìm kiếm.')));
+    LESSONS.class.filter(c => c.v.length || c.speak.length || c.gram.length).forEach(c => main.append(h('a', { href: '#/class/' + c.n, class: 'card unitcard' }, h('b', null, className(c)),
+      h('div', { class: 'mute' }, ` từ · ${c.speak.length} câu nói · ${c.gram.length} mục ngữ pháp`))));
+  } else main.append(h('div', { class: 'card' }, h('p', null, 'Có nội dung mới: buổi học với giáo viên và ngữ pháp. Nhập mật khẩu một lần để cập nhật.'), lockCard()));
+  main.append(h('button', { class: 'bad', onclick: () => { if (confirm('Gỡ bài học khỏi máy này? Muốn học lại phải nhập mật khẩu.')) { localStorage.removeItem(LESSON_KEY); localStorage.removeItem(LESSON_KEY + '.pw'); localStorage.removeItem(LESSON_KEY + '.iv'); LESSONS = null; route(); } } }, 'Gỡ bài học khỏi máy này'));
 }
 function unitView(n) {
   if (!LESSONS) { go('lessons'); return; }
@@ -629,6 +689,7 @@ const ME = { h, ipaEl, ipaTxt, get state() { return state; }, save, speak, words
 const G = window.__games ? window.__games(ME) : {};
 if (G.play) { VIEWS.play = G.play; VIEWS.story = G.story; }
 paintBadge(); route();
+refreshLessons();
 try { if (navigator.storage && navigator.storage.persist && LESSONS) navigator.storage.persist(); } catch (e) {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
