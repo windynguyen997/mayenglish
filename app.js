@@ -248,7 +248,8 @@ function settingsCard() {
 
 /* ---------- Bài học theo sách ---------- */
 function lockCard() {
-  const pw = h('input', { type: 'password', placeholder: 'Mật khẩu bài học', 'aria-label': 'Mật khẩu bài học', autocomplete: 'off' });
+  const pw = h('input', { type: 'password', placeholder: 'Mật khẩu bài học', 'aria-label': 'Mật khẩu bài học', autocomplete: 'current-password', name: 'password' });
+  const user = h('input', { type: 'text', name: 'username', value: 'mayenglish', autocomplete: 'username', 'aria-hidden': 'true', tabindex: '-1', style: 'position:absolute;left:-9999px;width:1px;height:1px;opacity:0' });
   const msg = h('p', { class: 'mute', 'aria-live': 'polite' });
   const file = h('input', { type: 'file', accept: '.json,application/json', onchange: e => {
     const f = e.target.files[0]; if (!f) return;
@@ -256,13 +257,16 @@ function lockCard() {
     r.onload = () => { try { setLessons(JSON.parse(String(r.result))); route(); } catch (x) { msg.textContent = 'File này không phải file bài học của app.'; } };
     r.readAsText(f);
   } });
-  const btn = h('button', { class: 'big', onclick: async () => {
+  const btn = h('button', { class: 'big', type: 'submit' }, 'Mở khóa bài học');
+  const unlock = async () => {
     if (!pw.value) { msg.textContent = 'Nhập mật khẩu trước nhé.'; return; }
     btn.disabled = true; msg.textContent = 'Đang mở khóa...';
-    try { await unlockLessons(pw.value); route(); }
+    try { await unlockLessons(pw.value); try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (z) {} route(); }
     catch (e) { btn.disabled = false; msg.textContent = e.message === 'nofile' ? 'Chưa có file bài học trên máy chủ.' : 'Mật khẩu chưa đúng hoặc trình duyệt chưa hỗ trợ. Thử lại nhé.'; }
-  } }, 'Mở khóa bài học');
-  return h('div', { class: 'card' }, h('label', { for: 'lpw' }, 'Mật khẩu'), Object.assign(pw, { id: 'lpw' }), h('div', { style: 'margin-top:10px' }, btn), msg,
+  };
+  const form = h('form', { onsubmit: e => { e.preventDefault(); unlock(); } }, user, h('label', { for: 'lpw' }, 'Mật khẩu'), Object.assign(pw, { id: 'lpw' }), h('div', { style: 'margin-top:10px' }, btn), msg);
+  return h('div', { class: 'card' }, form,
+    h('p', { class: 'mute' }, 'Chỉ cần nhập một lần. Máy sẽ nhớ bài học, và trình duyệt có thể đề nghị lưu mật khẩu: cậu bấm Lưu.'),
     h('details', null, h('summary', null, 'Hoặc nạp bằng file bài học'), h('div', { style: 'margin-top:8px' }, file)));
 }
 function lessonsView() {
@@ -625,5 +629,6 @@ const ME = { h, ipaEl, ipaTxt, get state() { return state; }, save, speak, words
 const G = window.__games ? window.__games(ME) : {};
 if (G.play) { VIEWS.play = G.play; VIEWS.story = G.story; }
 paintBadge(); route();
+try { if (navigator.storage && navigator.storage.persist && LESSONS) navigator.storage.persist(); } catch (e) {}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
