@@ -63,9 +63,17 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 /* ---------- bài học theo sách: dữ liệu riêng, chỉ nằm trong máy người dùng ---------- */
 const LESSON_KEY = 'mayenglish.lessons';
 let LESSONS = null;
+let IPAMAP = null;
+function ipaMap() { if (!IPAMAP) IPAMAP = Object.assign({}, window.IPA || {}, (LESSONS && LESSONS.ipa) || {}); return IPAMAP; }
+function ipaTxt(t) {
+  if (/[^\x00-\x7F]/.test(String(t).replace(/[”‘’…–—]/g, ''))) return '';
+  const m = ipaMap(); const r = String(t).match(/[A-Za-z0-9]+(?:'[A-Za-z]+)*/g) || []; const o = r.map(x => m[x.toLowerCase()] || null);
+  return o.some(Boolean) ? '/' + r.map((x, i) => o[i] || x.toLowerCase()).join(' ') + '/' : '';
+}
+function ipaEl(t, cls) { const s = ipaTxt(t); return h('div', { class: 'ipa' + (cls ? ' ' + cls : '') }, s); }
 function setLessons(obj) {
   if (!obj || !Array.isArray(obj.units) || !obj.units.length || !obj.units[0].v) throw new Error('bad');
-  LESSONS = obj; localStorage.setItem(LESSON_KEY, JSON.stringify(obj));
+  LESSONS = obj; IPAMAP = null; localStorage.setItem(LESSON_KEY, JSON.stringify(obj));
 }
 try { const t = localStorage.getItem(LESSON_KEY); if (t) LESSONS = JSON.parse(t); } catch (e) { LESSONS = null; }
 const isU = g => /^U\d+$/.test(g || '');
@@ -295,7 +303,7 @@ function unitView(n) {
       h('button', { class: 'ghost', onclick: () => { state.tunit = u.n; save(); go('talk'); } }, 'Tập vai hội thoại')),
     h('h2', null, 'Mẫu câu cần nhớ'));
   u.st.forEach(s => main.append(h('div', { class: 'card' }, h('b', null, s.p), h('div', { class: 'mute' }, s.vi),
-    s.ex.map(e => h('div', { class: 'listrow' }, h('div', { class: 't' }, e), spk(e, false, 'Nghe câu'))))));
+    s.ex.map(e => h('div', { class: 'listrow' }, h('div', { class: 't' }, e, ipaEl(e)), spk(e, false, 'Nghe câu'))))));
 }
 
 /* ---------- Từ vựng ---------- */
@@ -359,13 +367,13 @@ function vocabView() {
       const body = h('div');
       const ctrl = h('div', { class: 'row grow', style: 'margin-top:14px' });
       function front() {
-        body.replaceChildren(h('div', { class: 'bigemo' }, G.emo ? G.emo(w) : ''), h('div', { class: 'word' }, w[0]), h('div', { class: 'center' }, spk(w[0], false, 'Nghe từ ' + w[0]), ' ', spk(w[0], true, 'Nghe chậm')), h('p', { class: 'mute center' }, 'Thử nhớ nghĩa và đọc to từ này, rồi bấm xem nghĩa.'));
+        body.replaceChildren(h('div', { class: 'bigemo' }, G.emo ? G.emo(w) : ''), h('div', { class: 'word' }, w[0]), ipaEl(w[0], 'big'), h('div', { class: 'center' }, spk(w[0], false, 'Nghe từ ' + w[0]), ' ', spk(w[0], true, 'Nghe chậm')), h('p', { class: 'mute center' }, 'Thử nhớ nghĩa và đọc to từ này, rồi bấm xem nghĩa.'));
         ctrl.replaceChildren(h('button', { class: 'big', onclick: back }, 'Xem nghĩa'));
       }
       function back() {
         shown = true;
-        body.replaceChildren(h('div', { class: 'bigemo' }, G.emo ? G.emo(w) : ''), h('div', { class: 'word' }, w[0]), h('div', { class: 'vi' }, w[1]),
-          w[2] ? h('div', null, h('p', { class: 'ex' }, w[2]), h('div', { class: 'center' }, spk(w[2], false, 'Nghe câu ví dụ'), ' ', srcTag(w)), h('div', { style: 'margin-top:8px' }, sayCheck(w[2]))) : null);
+        body.replaceChildren(h('div', { class: 'bigemo' }, G.emo ? G.emo(w) : ''), h('div', { class: 'word' }, w[0]), ipaEl(w[0], 'big'), h('div', { class: 'vi' }, w[1]),
+          w[2] ? h('div', null, h('p', { class: 'ex' }, w[2]), ipaEl(w[2], 'center'), h('div', { class: 'center' }, spk(w[2], false, 'Nghe câu ví dụ'), ' ', srcTag(w)), h('div', { style: 'margin-top:8px' }, sayCheck(w[2]))) : null);
         ctrl.replaceChildren(
           h('button', { class: 'bad big', onclick: () => rate(false) }, 'Chưa nhớ'),
           h('button', { class: 'ok big', onclick: () => rate(true) }, 'Nhớ rồi'));
@@ -446,7 +454,7 @@ function speakView() {
     root.replaceChildren(
       h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: menu }, '← Danh sách'), h('span', { class: 'mute' }, `Câu ${i + 1}/${ss.length}`)),
       h('div', { class: 'card' },
-        h('div', { class: 'sentence' }, text),
+        h('div', { class: 'sentence' }, text), ipaEl(text, 'big'),
         h('div', { class: 'row grow' }, h('button', { onclick: () => speak(text) }, '🔊 Nghe'), h('button', { class: 'ghost', onclick: () => speak(text, true) }, '🐢 Nghe chậm')),
         h('div', { style: 'margin-top:12px' }, recBtn), player,
         h('div', { style: 'margin-top:12px' }, scoreBtn, SR ? null : h('p', { class: 'mute' }, 'Trình duyệt này chưa hỗ trợ chấm tự động. Dùng Ghi âm để tự so sánh, hoặc mở bằng Chrome trên Android.')),
@@ -491,7 +499,7 @@ function talkView() {
           h('div', { class: 'row grow' }, h('button', { onclick: () => play(dl) }, 'Nói lại từ đầu'), h('button', { class: 'ghost', onclick: menu }, 'Chọn tình huống khác')))); return;
       }
       const t = dl.turns[i];
-      chat.append(h('div', { class: 'bub them' }, t.p, h('div', null, spk(t.p, false, 'Nghe lại câu của đối phương'))));
+      chat.append(h('div', { class: 'bub them' }, t.p, ipaEl(t.p), h('div', null, spk(t.p, false, 'Nghe lại câu của đối phương'))));
       speak(t.p);
       const input = h('input', { type: 'text', placeholder: 'Gõ câu trả lời tiếng Anh...', 'aria-label': 'Câu trả lời của bạn', autocomplete: 'off', autocapitalize: 'sentences' });
       const status = h('p', { class: 'mute', 'aria-live': 'polite' });
@@ -500,7 +508,7 @@ function talkView() {
         micBtn.disabled = true; status.textContent = 'Đang nghe...';
         recog = listen(txt => { input.value = txt; }, got => { micBtn.disabled = false; status.textContent = got ? 'Kiểm tra lại câu rồi bấm Gửi.' : 'Chưa nghe được gì, thử lại.'; }, code => { micBtn.disabled = false; status.textContent = micMsg(code); });
       };
-      const hint = h('button', { class: 'ghost', onclick: () => { status.textContent = 'Gợi ý: ' + t.a; speak(t.a); } }, 'Gợi ý');
+      const hint = h('button', { class: 'ghost', onclick: () => { status.textContent = 'Gợi ý: ' + t.a + (ipaTxt(t.a) ? '  ' + ipaTxt(t.a) : ''); speak(t.a); } }, 'Gợi ý');
       const send = h('button', { onclick: () => submit(input.value) }, 'Gửi');
       input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(input.value); });
       ctrl.replaceChildren(h('div', { class: 'card' }, input, h('div', { class: 'row grow', style: 'margin-top:10px' }, micBtn, send, hint), status));
@@ -570,7 +578,7 @@ function quizView() {
         if (o === q.a) { right++; addXP(3); } else { btn.classList.add('wrong'); wrong.push(q.w); }
         mark(); speak(isU(gid) && q.w[2] ? q.w[2] : q.w[0]);
         fb.replaceChildren(h('p', { class: o === q.a ? 'good' : 'miss' }, o === q.a ? 'Đúng rồi' : `Đáp án: ${q.a}`),
-          q.w[2] ? h('div', null, h('p', { class: 'ex' }, q.w[2]), h('div', { class: 'center' }, srcTag(q.w)), h('div', { style: 'margin:8px 0' }, sayCheck(q.w[2]))) : null,
+          q.w[2] ? h('div', null, h('p', { class: 'ex' }, q.w[2]), ipaEl(q.w[2], 'center'), h('div', { class: 'center' }, srcTag(q.w)), h('div', { style: 'margin:8px 0' }, sayCheck(q.w[2]))) : null,
           h('button', { class: 'big', onclick: () => { i++; ask(); } }, i + 1 >= qs.length ? 'Xem kết quả' : 'Câu tiếp'));
       }
       root.replaceChildren(
@@ -579,7 +587,7 @@ function quizView() {
         h('div', { class: 'card' },
           q.kind === 'listen' ? h('div', { class: 'center' }, h('button', { class: 'big', onclick: () => speak(q.say) }, '🔊 Nghe'), ' ', h('button', { class: 'ghost big', onclick: () => speak(q.say, true) }, '🐢 Chậm'), h('p', { class: 'mute' }, q.q)) :
             q.kind === 'blank' ? h('div', null, h('p', { class: 'mute' }, 'Điền từ còn thiếu' + (q.hint ? ' (có thể phải đổi dạng từ):' : ':')), h('div', { class: 'sentence' }, q.q)) :
-              h('div', null, h('p', { class: 'mute' }, 'Từ này nghĩa là gì?'), h('div', { class: 'word' }, q.q), h('div', { class: 'center' }, spk(q.w[0], false, 'Nghe từ'))),
+              h('div', null, h('p', { class: 'mute' }, 'Từ này nghĩa là gì?'), h('div', { class: 'word' }, q.q), ipaEl(q.q, 'big'), h('div', { class: 'center' }, spk(q.w[0], false, 'Nghe từ'))),
           opts, fb));
       if (q.kind === 'listen') speak(q.say);
     }
@@ -613,7 +621,7 @@ function testView() {
 }
 
 /* ---------- khởi động ---------- */
-const ME = { h, get state() { return state; }, save, speak, words, sents, srcSelect, shuffle, go, spk, sayCheck, addXP, mark, main, setCleanup: fn => { cleanup = fn; }, lessons: () => LESSONS };
+const ME = { h, ipaEl, ipaTxt, get state() { return state; }, save, speak, words, sents, srcSelect, shuffle, go, spk, sayCheck, addXP, mark, main, setCleanup: fn => { cleanup = fn; }, lessons: () => LESSONS };
 const G = window.__games ? window.__games(ME) : {};
 if (G.play) { VIEWS.play = G.play; VIEWS.story = G.story; }
 paintBadge(); route();

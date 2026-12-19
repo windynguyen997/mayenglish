@@ -1,7 +1,7 @@
 // Trò chơi và truyện của MayEnglish. Nạp trước app.js, app.js sẽ gọi window.__games(ME).
 window.__games = function (ME) {
   'use strict';
-  const { h, state, save, speak, words, sents, srcSelect, shuffle, go, spk, sayCheck, addXP, mark, main } = ME;
+  const { ipaEl, h, state, save, speak, words, sents, srcSelect, shuffle, go, spk, sayCheck, addXP, mark, main } = ME;
 
   /* ---------- hình minh họa: mỗi từ cụ thể một biểu tượng ---------- */
   const EMO = {
@@ -171,7 +171,7 @@ window.__games = function (ME) {
         const nextBtn = () => h('button', { class: 'big', onclick: () => { i++; ask(); } }, i + 1 >= qs.length || hearts <= 0 ? 'Xem kết quả' : 'Câu tiếp');
         check.onclick = () => {
           const ok = ans.map(c => c.t.toLowerCase()).join(' ') === toks.map(t => t.toLowerCase()).join(' ');
-          if (ok) { solved = true; got++; beep(true); mark(); addXP(2); speak(target); fb.replaceChildren(h('p', { class: 'good' }, 'Đúng rồi!'), nextBtn()); check.disabled = true; return; }
+          if (ok) { solved = true; got++; beep(true); mark(); addXP(2); speak(target); fb.replaceChildren(h('p', { class: 'good' }, 'Đúng rồi!'), ipaEl(target, 'center'), nextBtn()); check.disabled = true; return; }
           tries++; hearts--; beep(false); heartsEl.textContent = '❤️'.repeat(Math.max(hearts, 0)) || '💔';
           if (tries >= 2 || hearts <= 0) { solved = true; fb.replaceChildren(h('p', { class: 'miss' }, 'Đáp án: ' + target), nextBtn()); speak(target); check.disabled = true; }
           else fb.replaceChildren(h('p', { class: 'miss' }, 'Chưa đúng. Nghe lại rồi thử lần nữa.'));
@@ -201,7 +201,7 @@ window.__games = function (ME) {
         const w = ws[Math.floor(Math.random() * ws.length)]; const toVi = Math.random() < 0.55;
         const wrong = shuffle(ws.filter(x => x !== w)).slice(0, 3);
         const correct = toVi ? w[1] : w[0]; const opts = shuffle([correct, ...wrong.map(x => (toVi ? x[1] : x[0]))]);
-        const q = toVi ? h('div', null, h('div', { class: 'bigemo' }, emo(w)), h('div', { class: 'word' }, w[0])) : h('div', null, h('div', { class: 'bigemo' }, emo(w)), h('div', { class: 'vi' }, w[1]));
+        const q = toVi ? h('div', null, h('div', { class: 'bigemo' }, emo(w)), h('div', { class: 'word' }, w[0]), ipaEl(w[0], 'big')) : h('div', null, h('div', { class: 'bigemo' }, emo(w)), h('div', { class: 'vi' }, w[1]));
         if (toVi) speak(w[0]);
         body.replaceChildren(h('div', { class: 'center' }, q), ...opts.map(o => h('button', {
           class: 'opt', onclick: e => {
@@ -241,16 +241,16 @@ window.__games = function (ME) {
       if (i >= turns.length) { finish(); return; }
       const t = turns[i];
       if (t.first && t.scene > 0) chat.append(h('div', { class: 'divider' }, 'Cảnh tiếp theo'));
-      chat.append(h('div', { class: 'msg them' }, h('span', { class: 'av', 'aria-hidden': 'true' }, st.buddy), h('div', { class: 'bub them' }, t.p, h('div', null, spk(t.p, false, 'Nghe lại')))));
+      chat.append(h('div', { class: 'msg them' }, h('span', { class: 'av', 'aria-hidden': 'true' }, st.buddy), h('div', { class: 'bub them' }, t.p, ipaEl(t.p), h('div', null, spk(t.p, false, 'Nghe lại')))));
       speak(t.p);
       const wrong = shuffle(pool.filter(x => x !== t.a)).slice(0, 2);
       const opts = shuffle([t.a, ...wrong]);
       const hint = h('p', { class: 'mute center' }, 'Bạn sẽ đáp lại thế nào?');
-      const list = opts.map(o => h('button', { class: 'opt', onclick: e => pick(e.currentTarget, o) }, o));
+      const list = opts.map(o => h('button', { class: 'opt', onclick: e => pick(e.currentTarget, o) }, o, ipaEl(o)));
       function pick(btn, o) {
         if (o !== t.a) { mistakes++; beep(false); btn.classList.add('wrong'); btn.disabled = true; hint.textContent = 'Câu này chưa hợp lắm. Thử câu khác nhé.'; return; }
         beep(true); mark(); addXP(4); list.forEach(b => { b.disabled = true; }); btn.classList.add('right');
-        chat.append(h('div', { class: 'msg me' }, h('div', { class: 'bub me' }, t.a, h('div', null, spk(t.a, false, 'Nghe câu của bạn'))), h('span', { class: 'av', 'aria-hidden': 'true' }, '🙂')));
+        chat.append(h('div', { class: 'msg me' }, h('div', { class: 'bub me' }, t.a, ipaEl(t.a), h('div', null, spk(t.a, false, 'Nghe câu của bạn'))), h('span', { class: 'av', 'aria-hidden': 'true' }, '🙂')));
         i++; ctrl.replaceChildren(h('div', { style: 'margin-bottom:10px' }, sayCheck(t.a)), h('button', { class: 'big', onclick: nextTurn }, i >= turns.length ? 'Kết thúc chương' : 'Tiếp tục'));
         scroll();
       }
