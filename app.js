@@ -17,7 +17,7 @@ const INTERVALS = [0, 1, 2, 4, 8, 16, 32];
 const DEFAULTS = {
   level: 'A1', accent: 'en-US', placed: false, goal: 10,
   srs: {}, streak: { last: 0, n: 0 }, daily: { day: 0, count: 0 },
-  custom: { words: [], sentences: [] }, vgroup: null, sgroup: null, tunit: null, unit: null
+  custom: { words: [], sentences: [] }, vgroup: null, sgroup: null, tunit: null, unit: null, pgroup: null, xp: 0, best: {}, stories: {}, sfx: true
 };
 let state = load();
 function load() {
@@ -38,11 +38,12 @@ function mark() {
   }
   save(); paintBadge();
 }
+function addXP(n) { state.xp = (state.xp || 0) + n; save(); paintBadge(); }
 function paintBadge() {
   const d = dn();
   const c = state.daily.day === d ? state.daily.count : 0;
   const live = state.streak.last >= d - 1 ? state.streak.n : 0;
-  document.getElementById('badge').textContent = `Trình độ ${state.level} · ${live} ngày liền`;
+  document.getElementById('badge').textContent = `Lv ${Math.floor((state.xp || 0) / 100) + 1} · ${state.xp || 0} XP · ${live} ngày`;
   document.getElementById('badge').title = `Hôm nay: ${c}/${state.goal} lượt luyện`;
 }
 
@@ -151,7 +152,7 @@ const TABS = [
   ['lessons', 'Bài học', 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13M9 7h6'],
   ['vocab', 'Từ vựng', 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 8h8M8 12h8M8 16h5'],
   ['speak', 'Nghe-nói', 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3'],
-  ['talk', 'Hội thoại', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
+  ['play', 'Chơi', 'M6 12h4M8 10v4M15 13h.01M18 11h.01M7 6h10a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-1l-2-2h-4l-2 2H7a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4z'],
   ['quiz', 'Bài tập', 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9']
 ];
 const nav = document.getElementById('tabs');
@@ -171,7 +172,7 @@ function route() {
   const [id, arg] = (location.hash.replace('#/', '') || 'home').split('/');
   const v = VIEWS[id] || homeView;
   nav.querySelectorAll('a').forEach(a => a.removeAttribute('aria-current'));
-  const tabId = id === 'unit' ? 'lessons' : (VIEWS[id] ? id : 'home');
+  const tabId = (id === 'unit' || id === 'story') ? 'lessons' : (VIEWS[id] ? id : 'home');
   const cur = nav.querySelector(`a[data-id="${tabId}"]`); if (cur) cur.setAttribute('aria-current', 'page');
   main.replaceChildren(); window.scrollTo(0, 0);
   v(arg);
@@ -236,7 +237,9 @@ function settingsCard() {
     h('div', { class: 'card' },
       h('label', { for: 'lv' }, 'Trình độ'), lvSel,
       h('label', { for: 'ac' }, 'Giọng đọc'), acSel,
-      h('label', { for: 'gl' }, 'Mục tiêu mỗi ngày'), goalSel
+      h('label', { for: 'gl' }, 'Mục tiêu mỗi ngày'), goalSel,
+      h('label', { for: 'sf' }, 'Âm thanh khi chơi game'),
+      h('select', { id: 'sf', onchange: e => { state.sfx = e.target.value === '1'; save(); } }, h('option', { value: '1', selected: state.sfx !== false }, 'Bật'), h('option', { value: '0', selected: state.sfx === false }, 'Tắt'))
     ),
     h('h2', null, 'Thêm tài liệu của bạn'),
     h('div', { class: 'card' },
@@ -268,7 +271,7 @@ function settingsCard() {
       h('p', null, 'App không có tài khoản, không hỏi tên, số căn cước hay địa chỉ. Tiến độ và tài liệu chỉ lưu trong trình duyệt của điện thoại này.'),
       h('p', { class: 'mute' }, 'Bản ghi âm chỉ nằm tạm trong máy, không được tải lên. Riêng nút “Nói để chấm điểm”: Chrome trên Android gửi tiếng nói sang máy chủ của Google để chép thành chữ, nên chỉ bấm khi bạn thấy ổn.'),
       h('button', { class: 'bad', onclick: () => {
-        if (confirm('Xóa toàn bộ tiến độ và tài liệu trên máy này? Không khôi phục được.')) { localStorage.removeItem(KEY); state = load(); paintBadge(); route(); }
+        if (confirm('Xóa toàn bộ tiến độ và tài liệu trên máy này? Không khôi phục được.')) { localStorage.removeItem(KEY); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, load()); paintBadge(); route(); }
       } }, 'Xóa hết dữ liệu trên máy này')
     )
   );
@@ -303,8 +306,12 @@ function lessonsView() {
   LESSONS.units.forEach(u => {
     const g = 'U' + u.n; const ws = words(g); let learned = 0;
     ws.forEach(w => { const s = state.srs[sk(g, w)]; if (s && s.box >= 3) learned++; });
-    main.append(h('a', { href: '#/unit/' + u.n, class: 'card unitcard' }, h('span', { class: 'tag' }, 'Bài ' + u.n), h('b', null, u.vi),
-      h('div', { class: 'mute' }, u.en), h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(100 * learned / ws.length)}%` })), h('div', { class: 'mute' }, `${learned}/${ws.length} từ đã thuộc`)));
+    const stt = u.story || { icon: '📘', color: '#cfd9df,#6f86a8' }; const [c1, c2] = stt.color.split(',');
+    const sc = (state.stories || {})[u.n] || 0;
+    main.append(h('a', { href: '#/unit/' + u.n, class: 'card unitcard' }, h('div', { class: 'ucrow' },
+      h('div', { class: 'uico', style: `background:linear-gradient(135deg,${c1},${c2})`, 'aria-hidden': 'true' }, stt.icon),
+      h('div', { class: 'ut' }, h('span', { class: 'tag' }, 'Bài ' + u.n), h('b', null, u.vi), h('div', { class: 'mute' }, u.en))),
+      h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(100 * learned / ws.length)}%` })), h('div', { class: 'mute' }, `${learned}/${ws.length} từ đã thuộc · Truyện: ${sc ? '⭐'.repeat(sc) : 'chưa đọc'}`)));
   });
   main.append(h('button', { class: 'bad', onclick: () => { if (confirm('Gỡ bài học khỏi máy này? Muốn học lại phải nhập mật khẩu.')) { localStorage.removeItem(LESSON_KEY); LESSONS = null; route(); } } }, 'Gỡ bài học khỏi máy này'));
 }
@@ -313,8 +320,13 @@ function unitView(n) {
   const u = LESSONS.units.find(x => x.n === +n); if (!u) { go('lessons'); return; }
   state.unit = u.n; save();
   const g = 'U' + u.n;
+  const stt = u.story || { icon: '📘', color: '#cfd9df,#6f86a8' }; const [c1, c2] = stt.color.split(',');
   main.append(h('button', { class: 'ghost', onclick: () => go('lessons') }, '← Tất cả bài'),
-    h('h1', null, `Bài ${u.n}: ${u.vi}`), h('p', { class: 'mute' }, u.en + '. ' + u.topic + '.'),
+    h('div', { class: 'hero', style: `background:linear-gradient(135deg,${c1},${c2});margin-top:10px` }, h('div', { class: 'heroicon', 'aria-hidden': 'true' }, stt.icon),
+      h('div', null, h('div', { class: 'heroch' }, 'Bài ' + u.n), h('div', { class: 'herot' }, u.vi))),
+    h('p', { class: 'mute' }, u.en + '. ' + u.topic + '.'),
+    ...(u.story ? [h('button', { class: 'acc big', style: 'width:100%;margin-bottom:10px', onclick: () => go('story/' + u.n) }, '📖 Đọc truyện chương ' + u.n)] : []),
+    h('button', { class: 'big', style: 'width:100%;margin-bottom:10px', onclick: () => { state.pgroup = g; save(); go('play'); } }, '🎮 Chơi game bài này'),
     h('div', { class: 'grid2' },
       h('button', { onclick: () => { state.vgroup = g; save(); go('vocab'); } }, `Học từ vựng (${u.v.length})`),
       h('button', { onclick: () => { state.vgroup = g; save(); go('quiz'); } }, 'Ôn tập theo câu'),
@@ -386,12 +398,12 @@ function vocabView() {
       const body = h('div');
       const ctrl = h('div', { class: 'row grow', style: 'margin-top:14px' });
       function front() {
-        body.replaceChildren(h('div', { class: 'word' }, w[0]), h('div', { class: 'center' }, spk(w[0], false, 'Nghe từ ' + w[0]), ' ', spk(w[0], true, 'Nghe chậm')), h('p', { class: 'mute center' }, 'Thử nhớ nghĩa và đọc to từ này, rồi bấm xem nghĩa.'));
+        body.replaceChildren(h('div', { class: 'bigemo' }, G.emo ? G.emo(w) : ''), h('div', { class: 'word' }, w[0]), h('div', { class: 'center' }, spk(w[0], false, 'Nghe từ ' + w[0]), ' ', spk(w[0], true, 'Nghe chậm')), h('p', { class: 'mute center' }, 'Thử nhớ nghĩa và đọc to từ này, rồi bấm xem nghĩa.'));
         ctrl.replaceChildren(h('button', { class: 'big', onclick: back }, 'Xem nghĩa'));
       }
       function back() {
         shown = true;
-        body.replaceChildren(h('div', { class: 'word' }, w[0]), h('div', { class: 'vi' }, w[1]),
+        body.replaceChildren(h('div', { class: 'bigemo' }, G.emo ? G.emo(w) : ''), h('div', { class: 'word' }, w[0]), h('div', { class: 'vi' }, w[1]),
           w[2] ? h('div', null, h('p', { class: 'ex' }, w[2]), h('div', { class: 'center' }, spk(w[2], false, 'Nghe câu ví dụ'), ' ', srcTag(w)), h('div', { style: 'margin-top:8px' }, sayCheck(w[2]))) : null);
         ctrl.replaceChildren(
           h('button', { class: 'bad big', onclick: () => rate(false) }, 'Chưa nhớ'),
@@ -403,7 +415,7 @@ function vocabView() {
         const first = !again.has(key);
         if (ok) { s.box = Math.min(s.box + 1, 6); s.due = d + INTERVALS[s.box]; if (first) knew++; }
         else { s.box = 0; s.due = d; const n = (again.get(key) || 0) + 1; again.set(key, n); if (n < 3) queue.push(w); }
-        state.srs[key] = s; queue.shift(); done++; mark(); show();
+        state.srs[key] = s; queue.shift(); done++; if (ok) addXP(2); mark(); show();
       }
       root.append(
         h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: menu }, '← Dừng'), h('span', { class: 'mute' }, `Còn ${queue.length} thẻ`)),
@@ -594,7 +606,7 @@ function quizView() {
       const opts = q.o.map(o => h('button', { class: 'opt', onclick: e => pick(e.currentTarget, o) }, o));
       function pick(btn, o) {
         opts.forEach(b => { b.disabled = true; if (b.textContent === q.a) b.classList.add('right'); });
-        if (o === q.a) right++; else { btn.classList.add('wrong'); wrong.push(q.w); }
+        if (o === q.a) { right++; addXP(3); } else { btn.classList.add('wrong'); wrong.push(q.w); }
         mark(); speak(isU(gid) && q.w[2] ? q.w[2] : q.w[0]);
         fb.replaceChildren(h('p', { class: o === q.a ? 'good' : 'miss' }, o === q.a ? 'Đúng rồi' : `Đáp án: ${q.a}`),
           q.w[2] ? h('div', null, h('p', { class: 'ex' }, q.w[2]), h('div', { class: 'center' }, srcTag(q.w)), h('div', { style: 'margin:8px 0' }, sayCheck(q.w[2]))) : null,
@@ -640,6 +652,9 @@ function testView() {
 }
 
 /* ---------- khởi động ---------- */
+const ME = { h, get state() { return state; }, save, speak, words, sents, srcSelect, shuffle, go, spk, sayCheck, addXP, mark, main, setCleanup: fn => { cleanup = fn; }, lessons: () => LESSONS };
+const G = window.__games ? window.__games(ME) : {};
+if (G.play) { VIEWS.play = G.play; VIEWS.story = G.story; }
 paintBadge(); route();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
