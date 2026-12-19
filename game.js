@@ -30,7 +30,32 @@ window.__games = function (ME) {
     city: '🌆', crowded: '👥', noisy: '📢', pollution: '🏭', safe: '🛡️', clean: '✨', nightlife: '🌃',
     doctor: '👩‍⚕️', hurt: '🤕', headache: '🤕', flu: '🤧', pills: '💊', vitamins: '💊', hospital: '🏥', 'x-rays': '🩻', cut: '🩹', rest: '🛌'
   };
-  const emo = w => EMO[String(w[0]).toLowerCase()] || '';
+  const EMO2 = {
+    spell: '🔤', sometime: '🕰️', 'by the way': '💬', 'get together': '🧑‍🤝‍🧑', level: '📶',
+    short: '📏', straight: '➡️', dark: '🌑', average: '⚖️', 'good-looking': '😎', lost: '🧭', twenties: '2️⃣0️⃣',
+    tight: '🤏', pair: '👯', belt: '🥋',
+    'get up': '⏰', 'go to bed': '🛏️', 'stay up': '🦉', 'morning person': '🐓', 'night shift': '🌃',
+    arrive: '🛬', leave: '🚪', stay: '🏨', free: '🆓', planning: '🗺️', ago: '⏪', exactly: '🎯',
+    quit: '🚫', interesting: '🤩', pay: '💳', instructor: '🧑‍🏫', uniform: '👔',
+    favorite: '❤️', popular: '🌟', incredible: '🤯', creative: '🎨', hits: '🎵', professionally: '💼', probably: '🤔',
+    shape: '🔷', tiring: '🥱', practice: '🏋️', often: '🔁',
+    corner: '📐', behind: '🔙', 'next to': '↔️', 'in front of': '⏫',
+    older: '👴', younger: '🧒', niece: '👧', nephew: '👦', oldest: '🧓', 'interested in': '🔍',
+    sounds: '🔊', story: '📖', action: '🎬', perfect: '💯', afternoon: '🌤️', fine: '👌',
+    cost: '💰', afford: '👛', change: '🔄', thousand: '1️⃣0️⃣0️⃣0️⃣', another: '➕', rich: '🤑', neighborhood: '🏘️',
+    delicious: '😋', order: '🧾', main: '🍛', salty: '🧂',
+    ages: '⌛', busy: '📅', lately: '🕐', sick: '🤒', airline: '🛫', soon: '⏳',
+    wonderful: '🌈', terrible: '😖', awful: '🤢', fantastic: '🎆', disappointing: '😞', rented: '🔑', stayed: '🛌', visited: '🧳',
+    cheap: '🪙', comfortable: '🛋️', floor: '🪜', huge: '🐘',
+    hope: '🤞', someday: '🌠', spend: '💸', exciting: '🎢',
+    machine: '⚙️', try: '🧪', design: '✏️', band: '🎸',
+    leather: '👜', case: '💼', initials: '🔠', wide: '↔️', thin: '🧵', stripes: '🦓', frames: '🖼️', pocket: '👖', 'credit cards': '💳',
+    block: '🧱', left: '⬅️', 'across from': '🔀', far: '🏔️',
+    easygoing: '😌', outgoing: '🥳', kidding: '😜', loudly: '📢', neat: '🧹', gum: '🍬',
+    polluted: '🏭', beautiful: '🌸', climate: '🌡️', transportation: '🚌', relaxing: '🧘', reasonable: '⚖️', museums: '🏛️',
+    break: '💔', fell: '🍂', problem: '⚠️', sprain: '🩹', wrist: '⌚'
+  };
+  Object.keys(EMO2).forEach(k => { if (!EMO[k]) EMO[k] = EMO2[k]; });  const emo = w => EMO[String(w[0]).toLowerCase()] || '';
 
   /* ---------- hiệu ứng: âm thanh nhỏ và pháo giấy ---------- */
   let ac = null;
