@@ -226,12 +226,6 @@ function settingsCard() {
     [['en-US', 'Giọng Mỹ'], ['en-GB', 'Giọng Anh']].map(([v, t]) => h('option', { value: v, selected: v === state.accent }, t)));
   const goalSel = h('select', { id: 'gl', onchange: e => { state.goal = +e.target.value; save(); } },
     [5, 10, 20, 30].map(n => h('option', { value: n, selected: n === state.goal }, n + ' lượt mỗi ngày')));
-  const wTa = h('textarea', { id: 'cw', placeholder: 'Mỗi dòng một từ:\nenglish - nghĩa tiếng Việt - câu ví dụ (không bắt buộc)\nví dụ:\nreconcile - đối chiếu - Please reconcile the two reports.' });
-  const sTa = h('textarea', { id: 'cs', placeholder: 'Mỗi dòng một câu tiếng Anh để luyện nói.' });
-  const file = h('input', { type: 'file', accept: '.txt,.csv', onchange: e => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader(); r.onload = () => { wTa.value = (wTa.value ? wTa.value + '\n' : '') + String(r.result); }; r.readAsText(f);
-  } });
   return h('div', null,
     h('h2', null, 'Cài đặt'),
     h('div', { class: 'card' },
@@ -240,39 +234,6 @@ function settingsCard() {
       h('label', { for: 'gl' }, 'Mục tiêu mỗi ngày'), goalSel,
       h('label', { for: 'sf' }, 'Âm thanh khi chơi game'),
       h('select', { id: 'sf', onchange: e => { state.sfx = e.target.value === '1'; save(); } }, h('option', { value: '1', selected: state.sfx !== false }, 'Bật'), h('option', { value: '0', selected: state.sfx === false }, 'Tắt'))
-    ),
-    h('h2', null, 'Thêm tài liệu của bạn'),
-    h('div', { class: 'card' },
-      h('p', { class: 'mute' }, `Đã có ${state.custom.words.length} từ và ${state.custom.sentences.length} câu của bạn. Tài liệu chỉ lưu trong điện thoại này, không gửi đi đâu.`),
-      h('label', { for: 'cw' }, 'Danh sách từ'), wTa,
-      h('label', { for: 'cf' }, 'Hoặc chọn file .txt / .csv'), file,
-      h('label', { for: 'cs' }, 'Câu luyện nói'), sTa,
-      h('p', { class: 'note' }, 'Chỉ dán nội dung học. Đừng nhập số căn cước, địa chỉ nhà, số điện thoại hay mật khẩu vào đây.'),
-      h('div', { class: 'row grow', style: 'margin-top:10px' },
-        h('button', { onclick: () => {
-          let nw = 0, ns = 0;
-          wTa.value.split(/\r?\n/).forEach(line => {
-            line = line.trim(); if (!line) return;
-            const parts = line.split(/\t|\||;| - | – /).map(s => s.trim());
-            if (!parts[0]) return;
-            if (state.custom.words.some(w => w[0].toLowerCase() === parts[0].toLowerCase())) return;
-            state.custom.words.push([parts[0], parts[1] || '(chưa có nghĩa)', parts[2] || '']); nw++;
-          });
-          sTa.value.split(/\r?\n/).forEach(line => { line = line.trim(); if (line && !state.custom.sentences.includes(line)) { state.custom.sentences.push(line); ns++; } });
-          save(); toast(`Đã thêm ${nw} từ và ${ns} câu.`); wTa.value = ''; sTa.value = '';
-        } }, 'Lưu tài liệu'),
-        h('button', { class: 'bad', onclick: () => {
-          if (confirm('Xóa toàn bộ từ và câu bạn đã thêm?')) { state.custom = { words: [], sentences: [] }; save(); route(); }
-        } }, 'Xóa tài liệu của tôi')
-      )
-    ),
-    h('h2', null, 'Riêng tư'),
-    h('div', { class: 'card' },
-      h('p', null, 'App không có tài khoản, không hỏi tên, số căn cước hay địa chỉ. Tiến độ và tài liệu chỉ lưu trong trình duyệt của điện thoại này.'),
-      h('p', { class: 'mute' }, 'Bản ghi âm chỉ nằm tạm trong máy, không được tải lên. Riêng nút “Nói để chấm điểm”: Chrome trên Android gửi tiếng nói sang máy chủ của Google để chép thành chữ, nên chỉ bấm khi bạn thấy ổn.'),
-      h('button', { class: 'bad', onclick: () => {
-        if (confirm('Xóa toàn bộ tiến độ và tài liệu trên máy này? Không khôi phục được.')) { localStorage.removeItem(KEY); Object.keys(state).forEach(k => delete state[k]); Object.assign(state, load()); paintBadge(); route(); }
-      } }, 'Xóa hết dữ liệu trên máy này')
     )
   );
 }
@@ -369,7 +330,7 @@ function vocabView() {
       h('div', { class: 'card' },
         ws.length ? h('div', { class: 'stat' },
           h('div', null, h('b', null, fresh), 'từ mới'), h('div', null, h('b', null, due), 'cần ôn'), h('div', null, h('b', null, learned), 'đã thuộc')) :
-          h('p', null, gid === 'Mine' ? 'Bạn chưa thêm từ nào. Vào Trang chủ, kéo xuống phần “Thêm tài liệu của bạn”.' : 'Bộ này chưa có từ.'),
+          h('p', null, gid === 'Mine' ? 'Bộ này chưa có từ.' : 'Bộ này chưa có từ.'),
         h('div', { class: 'row grow', style: 'margin-top:12px' },
           h('button', { class: 'big', disabled: !(due + fresh), onclick: () => study() }, due + fresh ? `Học ${Math.min(due, 20) + Math.min(fresh, 8)} thẻ` : 'Đã xong hôm nay'),
           h('button', { class: 'ghost big', disabled: !ws.length, onclick: () => list() }, 'Xem danh sách')
