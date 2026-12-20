@@ -66,6 +66,8 @@ const LESSON_KEY = 'mayenglish.lessons';
 let LESSONS = null;
 let IPAMAP = null;
 function ipaMap() { if (!IPAMAP) IPAMAP = Object.assign({}, window.IPA || {}, (LESSONS && LESSONS.ipa) || {}); return IPAMAP; }
+function trTxt(t) { const k = String(t).trim(); return ((LESSONS && LESSONS.tr) || {})[k] || (window.TR || {})[k] || ''; }
+function trEl(t) { const v = trTxt(t); return v ? h('p', { class: 'center vi', style: 'font-size:1.05rem;margin:6px 0' }, v) : ''; }
 function ipaTxt(t) {
   if (/[^\x00-\x7F]/.test(String(t).replace(/[”‘’…–—]/g, ''))) return '';
   const m = ipaMap(); const r = String(t).match(/[A-Za-z0-9]+(?:'[A-Za-z]+)*/g) || []; const o = r.map(x => m[x.toLowerCase()] || null);
@@ -534,7 +536,7 @@ function sayCheck(text) {
       if (!heard) { out.replaceChildren(h('p', { class: 'mute' }, 'Chưa nghe được gì. Bấm thử lại.')); return; }
       const res = compare(text, heard); mark();
       out.replaceChildren(h('p', { class: 'center' }, h('b', null, res.pct + '% '), res.marks.map(([w, ok]) => [h('span', { class: ok ? 'hit' : 'miss' }, w), ' '])),
-        h('p', { class: 'mute center' }, 'Máy nghe được: “' + heard + '”. Từ đỏ là chỗ máy chưa nghe ra, hãy nghe mẫu rồi thử lại.'));
+        trEl(text), h('p', { class: 'mute center' }, 'Từ đỏ là chỗ máy chưa nghe ra, hãy nghe mẫu rồi thử lại.'));
     };
     try { r.start(); } catch (e) { btn.disabled = false; out.replaceChildren(h('p', { class: 'note' }, micMsg('start'))); }
   };
@@ -759,7 +761,7 @@ function speakView() {
         const verdict = r.pct >= 85 ? 'Rất tốt, máy nghe ra gần hết câu.' : r.pct >= 60 ? 'Khá ổn. Thử lại các từ màu đỏ.' : 'Nghe lại câu mẫu một lần nữa rồi nói chậm hơn.';
         out.replaceChildren(h('div', { class: 'score' }, r.pct + '%'), h('p', { class: 'center' }, verdict),
           h('p', { class: 'center' }, r.marks.map(([w, ok], k) => [h('span', { class: ok ? 'hit' : 'miss' }, w), k < r.marks.length - 1 ? ' ' : ''])),
-          h('p', { class: 'mute center' }, 'Máy nghe được: “' + heard + '”'),
+          trEl(text),
           h('p', { class: 'mute center' }, 'Điểm này đo việc máy có nghe hiểu bạn không. Nó không thay được thầy cô chấm phát âm.'));
       }, () => { scoreBtn.disabled = false; if (!out.textContent || out.textContent.startsWith('Đang nghe')) out.replaceChildren(h('p', { class: 'mute' }, 'Chưa nghe được gì. Bấm thử lại.')); },
         code => { scoreBtn.disabled = false; out.replaceChildren(h('p', { class: 'note' }, micMsg(code))); });
