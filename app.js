@@ -17,7 +17,7 @@ const INTERVALS = [0, 1, 2, 4, 8, 16, 32];
 const DEFAULTS = {
   level: 'A1', accent: 'en-US', placed: false, goal: 10,
   srs: {}, streak: { last: 0, n: 0 }, daily: { day: 0, count: 0 },
-  custom: { words: [], sentences: [] }, vgroup: null, sgroup: null, tunit: null, unit: null, pgroup: null, xp: 0, best: {}, stories: {}, sfx: true
+  custom: { words: [], sentences: [] }, vgroup: null, sgroup: null, tunit: null, unit: null, pgroup: null, xp: 0, best: {}, stories: {}, sfx: true, quest: { day: 0, cards: 0, games: 0, right: 0, claimed: false }, cur: null, seen: {}
 };
 let state = load();
 function load() {
@@ -43,8 +43,9 @@ function paintBadge() {
   const d = dn();
   const c = state.daily.day === d ? state.daily.count : 0;
   const live = state.streak.last >= d - 1 ? state.streak.n : 0;
-  document.getElementById('badge').textContent = `Lv ${Math.floor((state.xp || 0) / 100) + 1} · ${state.xp || 0} XP · ${live} ngày`;
-  document.getElementById('badge').title = `Hôm nay: ${c}/${state.goal} lượt luyện`;
+  const b = document.getElementById('badge');
+  b.replaceChildren(h('span', { class: 'pill', title: 'Chuỗi ngày học liên tiếp' }, '🔥 ' + live), h('span', { class: 'pill', title: 'Điểm kinh nghiệm' }, '⭐ ' + (state.xp || 0)), h('span', { class: 'pill', title: 'Cấp độ' }, 'Cấp ' + (Math.floor((state.xp || 0) / 100) + 1)));
+  b.title = `Hôm nay: ${c}/${state.goal} lượt luyện`;
 }
 
 /* ---------- tiện ích dựng giao diện (không dùng innerHTML để an toàn) ---------- */
@@ -201,42 +202,167 @@ function route() {
 window.addEventListener('hashchange', route);
 const go = id => { location.hash = '#/' + id; };
 
-/* ---------- Trang chủ ---------- */
-function homeView() {
+/* ---------- Trang chủ: bản đồ hành trình trên bầu trời ---------- */
+const LV_TITLES = ['Mây nhỏ', 'Mây bay', 'Mây nắng', 'Mây cầu vồng', 'Mây giông', 'Chúa tể bầu trời'];
+const QUESTS = [['cards', '🃏', 'Học 10 thẻ từ', 10], ['games', '🎮', 'Chơi 1 trò chơi hoặc đọc 1 truyện', 1], ['right', '✅', 'Trả lời đúng 8 câu', 8]];
+function questNow() {
   const d = dn();
-  const c = state.daily.day === d ? state.daily.count : 0;
-  const pct = Math.min(100, Math.round(100 * c / state.goal));
+  if (!state.quest || state.quest.day !== d) state.quest = { day: d, cards: 0, games: 0, right: 0, claimed: false };
+  return state.quest;
+}
+const questDone = () => { const q = questNow(); return QUESTS.every(([k, , , t]) => q[k] >= t); };
+function addQuest(k, n) {
+  const q = questNow(); const was = questDone(); q[k] += (n || 1); save();
+  if (!was && questDone()) toast('Xong nhiệm vụ hôm nay! Về Trang chủ mở rương nhé.');
+}
+function claimChest() {
+  const q = questNow(); if (!questDone() || q.claimed) return;
+  q.claimed = true; addXP(50); save();
+  if (G.confetti) G.confetti(); if (G.beep) G.beep(true);
+  toast('Nhận 50 XP từ rương thưởng!'); route();
+}
+function mascot(mood) {
+  const shapes = '<circle cx="28" cy="42" r="15"/><circle cx="46" cy="30" r="19"/><circle cx="64" cy="42" r="14"/><rect x="22" y="40" width="48" height="22" rx="11"/>';
+  const ink = '#14275e';
+  const eyes = mood === 'cheer' ? `<path d="M32 45q4-7 9 0M51 45q4-7 9 0" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`
+    : mood === 'sleep' ? `<path d="M32 44q4 4 9 0M51 44q4 4 9 0" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`
+      : `<circle cx="37" cy="44" r="4.6" fill="${ink}"/><circle cx="55" cy="44" r="4.6" fill="${ink}"/><circle cx="38.6" cy="42.4" r="1.6" fill="#fff"/><circle cx="56.6" cy="42.4" r="1.6" fill="#fff"/>`;
+  const mouth = mood === 'cheer' ? `<path d="M40 50h12q-1 9-6 9t-6-9z" fill="#ff6b6b" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>`
+    : mood === 'sleep' ? `<path d="M43 53h6" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>`
+      : `<path d="M41 50q5 7 10 0" fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>`;
+  const d = h('div', { class: 'mascot', 'aria-hidden': 'true' });
+  d.innerHTML = `<svg viewBox="0 0 88 72"><g fill="#a9d6f7" stroke="#a9d6f7" stroke-width="6" stroke-linejoin="round">${shapes}</g><g fill="#fff">${shapes}</g><circle cx="30" cy="52" r="4" fill="#ffb3c1" opacity=".85"/><circle cx="62" cy="52" r="4" fill="#ffb3c1" opacity=".85"/>${eyes}${mouth}</svg>`;
+  return d;
+}
+function learnedPct(g) {
+  const ws = words(g); if (!ws.length) return 0; let n = 0;
+  ws.forEach(w => { const s = state.srs[sk(g, w)]; if (s && s.box >= 3) n++; });
+  return Math.round(100 * n / ws.length);
+}
+function mapZones() {
+  const zones = [];
+  if (!LESSONS) return zones;
+  const book = [['Vùng sương mai', '#59b5fb,#2f95ea'], ['Vùng nắng sớm', '#ffc94d,#ff9a3c'], ['Vùng trời xanh', '#46d6a4,#16a97a'], ['Vùng hoàng hôn', '#ff8fa3,#e8456b']];
+  for (let i = 0; i < LESSONS.units.length; i += 6) {
+    const z = book[Math.floor(i / 6)] || book[3];
+    zones.push({ name: z[0], sub: 'Bài sách', color: z[1], nodes: LESSONS.units.slice(i, i + 6).map(u => ({ id: 'U' + u.n, kind: 'U', icon: (u.story || {}).icon || '📘', label: u.vi, u })) });
+  }
+  const cl = (LESSONS.class || []).filter(c => c.v.length || c.speak.length || c.gram.length);
+  const mk = c => ({ id: 'L' + c.n, kind: 'L', icon: c.n >= 100 ? '🏅' : String(c.n), label: c.t, c });
+  const a = cl.filter(c => c.n <= 36), b = cl.filter(c => c.n > 36);
+  if (a.length) zones.push({ name: 'Vùng cùng cô: nền tảng', sub: 'Buổi 1-36', color: '#a99bff,#7d6bff', nodes: a.map(mk) });
+  if (b.length) zones.push({ name: 'Vùng cùng cô: giao tiếp', sub: 'Buổi 37 trở đi', color: '#6fd0e8,#2aa6c8', nodes: b.map(mk) });
+  return zones;
+}
+function nodeDone(n) {
+  const pct = learnedPct(n.id);
+  if (n.kind === 'U') return ((state.stories || {})[n.u.n] || 0) > 0 || pct >= 70;
+  return n.c.v.length ? pct >= 70 : !!(state.seen || {})[n.id];
+}
+function openSheet(n) {
+  state.cur = n.id; save();
+  const g = n.id; const isUnit = n.kind === 'U'; const hasV = words(g).length;
+  const bg = h('div', { class: 'sheetbg' });
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const act = fn => () => { close(); fn(); };
+  const setG = (k, to) => () => { state[k] = g; save(); go(to); };
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-label': n.label });
+  const pct = learnedPct(g);
+  sheet.append(h('h3', null, isUnit ? `Bài ${n.u.n}: ${n.label}` : className(n.c)),
+    h('div', { class: 'mute' }, hasV ? `${hasV} từ · đã thuộc ${pct}%` : 'Buổi này chỉ có ghi chú và câu luyện nói.'),
+    h('div', { class: 'bar' }, h('i', { style: `width:${pct}%` })));
+  if (isUnit) {
+    if (n.u.story) sheet.append(h('button', { class: 'acc big', onclick: act(() => go('story/' + n.u.n)) }, '📖 Đọc truyện'));
+    sheet.append(h('div', { class: 'grid2' },
+      h('button', { onclick: act(setG('vgroup', 'vocab')) }, '🃏 Học từ'),
+      h('button', { onclick: act(setG('vgroup', 'quiz')) }, '✅ Ôn tập câu'),
+      h('button', { onclick: act(setG('pgroup', 'play')) }, '🎮 Chơi game'),
+      h('button', { onclick: act(setG('sgroup', 'speak')) }, '🎤 Luyện nói'),
+      h('button', { class: 'ghost', onclick: act(() => { state.tunit = n.u.n; save(); go('talk'); }) }, '🧩 Hội thoại'),
+      h('button', { class: 'ghost', onclick: act(() => go('unit/' + n.u.n)) }, '📋 Chi tiết bài')));
+  } else {
+    const c = n.c;
+    if (c.v.length) sheet.append(h('button', { class: 'acc big', onclick: act(setG('vgroup', 'vocab')) }, '🃏 Học từ vựng'));
+    else sheet.append(h('button', { class: 'acc big', onclick: act(() => go('class/' + c.n)) }, '📝 Xem ghi chú'));
+    const bt = [];
+    if (c.v.length >= 4) bt.push(h('button', { onclick: act(setG('vgroup', 'quiz')) }, '✅ Ôn tập câu'), h('button', { onclick: act(setG('pgroup', 'play')) }, '🎮 Chơi game'));
+    if (c.speak.length) bt.push(h('button', { onclick: act(setG('sgroup', 'speak')) }, '🎤 Luyện nói'));
+    bt.push(h('button', { class: 'ghost', onclick: act(() => go('class/' + c.n)) }, c.gram.length ? '📝 Ngữ pháp' : '📋 Chi tiết buổi'));
+    sheet.append(h('div', { class: 'grid2' }, ...bt));
+  }
+  sheet.append(h('button', { class: 'ghost big', onclick: close }, 'Để sau'));
+  bg.append(sheet); bg.addEventListener('click', e => { if (e.target === bg) close(); });
+  document.addEventListener('keydown', onKey); document.body.append(bg);
+}
+function journeyMap(zones, curId) {
+  const XS = [50, 74, 84, 74, 50, 26, 16, 26]; const ROW = 108;
+  const frag = h('div'); let idx = 0;
+  zones.forEach(z => {
+    const [c1, c2] = z.color.split(',');
+    const doneN = z.nodes.filter(nodeDone).length;
+    frag.append(h('div', { class: 'zone', style: `background:linear-gradient(135deg,${c1},${c2})` }, h('div', null, h('b', null, z.name), h('div', { class: 'heroch' }, z.sub)), h('span', null, `${doneN}/${z.nodes.length}`)));
+    const H = z.nodes.length * ROW + 40; const box = h('div', { class: 'mapbox', style: `height:${H}px` });
+    const pts = z.nodes.map((_, i) => [XS[i % XS.length], 50 + i * ROW]);
+    let d = ''; pts.forEach((p, i) => { d += i ? ` C ${pts[i - 1][0]} ${p[1] - ROW / 2}, ${p[0]} ${p[1] - ROW / 2}, ${p[0]} ${p[1]}` : `M ${p[0]} ${p[1]}`; });
+    const trail = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    trail.setAttribute('class', 'trail'); trail.setAttribute('viewBox', `0 0 100 ${H}`); trail.setAttribute('preserveAspectRatio', 'none'); trail.setAttribute('aria-hidden', 'true');
+    const pa = document.createElementNS('http://www.w3.org/2000/svg', 'path'); pa.setAttribute('d', d); trail.append(pa); box.append(trail);
+    z.nodes.forEach((n, i) => {
+      idx++; const done = nodeDone(n); const cur = n.id === curId; const p = learnedPct(n.id);
+      const st = n.kind === 'U' ? ((state.stories || {})[n.u.n] || 0) : 0;
+      const btn = h('button', { class: 'node' + (done ? ' done' : '') + (cur ? ' cur' : ''), style: `--p:${done ? 100 : p}`, 'aria-label': (n.kind === 'U' ? 'Bài ' + n.u.n + ': ' : '') + n.label + (done ? ', đã xong' : ''), onclick: () => openSheet(n) }, h('i', null, done && n.kind === 'U' ? '⭐' : n.icon));
+      const wrap = h('div', { class: 'nodewrap', style: `left:${pts[i][0]}%;top:${pts[i][1]}px` });
+      if (cur) {
+        wrap.append(h('div', { class: 'nstart' }, 'Bắt đầu'));
+        const m = mascot('happy'); m.classList.add('nmascot'); m.style.cssText = pts[i][0] <= 50 ? 'left:calc(100% - 16px)' : 'right:calc(100% - 16px)'; wrap.append(m);
+      }
+      wrap.append(btn, h('div', { class: 'nlabel' }, n.label), st ? h('div', { class: 'nstars' }, '⭐'.repeat(st)) : '');
+      box.append(wrap);
+    });
+    frag.append(box);
+  });
+  return frag;
+}
+function homeView() {
+  const d = dn(); const q = questNow();
   const dueAll = Object.values(state.srs).filter(s => s.due <= d).length;
+  const live = state.streak.last >= d - 1 ? state.streak.n : 0;
+  const xp = state.xp || 0; const lv = Math.floor(xp / 100) + 1; const into = xp % 100;
+  const zones = mapZones();
+  let curId = state.cur; const all = zones.flatMap(z => z.nodes);
+  if (!all.some(n => n.id === curId)) curId = (all.find(n => !nodeDone(n)) || all[0] || {}).id;
+  const curNode = all.find(n => n.id === curId);
+  const ready = questDone() && !q.claimed;
+  const mood = ready || live >= 3 ? 'cheer' : (state.streak.n > 0 && !live ? 'sleep' : 'happy');
+  const say = !LESSONS ? ['Chào bạn, mình là Mây!', 'Mở khóa bài học để bắt đầu hành trình.']
+    : ready ? ['Xong nhiệm vụ rồi! Mở rương thôi!', 'Rương thưởng ở ngay bên dưới.']
+      : dueAll ? [`Có ${dueAll} từ sắp quên.`, 'Ôn nhanh vài từ để nhớ lâu nhé.']
+        : live ? [`Chuỗi ${live} ngày rồi, giỏi quá!`, 'Hôm nay mình bay tiếp nhé?'] : ['Hôm nay mình bay lên nhé?', 'Học một chút là bắt đầu chuỗi ngày mới.'];
   main.append(
-    h('h1', null, 'Chào bạn, học một chút nào'),
-    h('p', { class: 'mute' }, 'Mỗi ngày 10 phút, nói thành tiếng mỗi lần học. Càng đều càng nhớ lâu.'),
-    h('div', { class: 'card' },
-      h('div', { class: 'row' }, h('b', null, `Hôm nay: ${c}/${state.goal} lượt luyện`)),
-      h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `width:${pct}%` })),
-      h('p', { class: 'mute' }, dueAll ? `Có ${dueAll} từ đến hạn ôn lại.` : 'Chưa có từ nào đến hạn ôn.')
-    ),
-    LESSONS ? h('div', { class: 'card' },
-      h('b', null, state.unit ? `Bài đang học: Bài ${state.unit}, ${(LESSONS.units.find(u => u.n === state.unit) || {}).vi || ''}` : 'Học theo cuốn sách của bạn'),
-      h('p', { class: 'mute' }, '24 bài, mỗi bài có mẫu câu, từ vựng lấy từ script, ôn tập theo câu, luyện nói và tập vai hội thoại.'),
-      h('div', { class: 'row grow' }, h('button', { onclick: () => go(state.unit ? 'unit/' + state.unit : 'lessons') }, state.unit ? 'Tiếp tục bài này' : 'Chọn bài học'),
-        h('button', { class: 'ghost', onclick: () => go('lessons') }, 'Tất cả bài'))
-    ) : h('div', { class: 'card' },
-      h('b', null, 'Bài học theo cuốn sách'),
-      h('p', { class: 'mute' }, 'Chưa mở khóa. Vào mục Bài học để mở.'),
-      h('button', { onclick: () => go('lessons') }, 'Mở mục Bài học')
-    ),
-    h('div', { class: 'card' },
-      h('b', null, state.placed ? `Trình độ bộ từ chung: ${state.level}` : 'Bộ từ chung theo trình độ'),
-      h('p', { class: 'mute' }, state.placed ? 'Muốn đo lại? Bài ngắn, 16 câu, khoảng 4 phút.' : 'Làm bài 16 câu (khoảng 4 phút) để app chọn bài vừa sức.'),
-      h('div', { class: 'row grow' },
-        h('button', { class: state.placed ? 'ghost' : 'acc', onclick: () => go('test') }, state.placed ? 'Đo lại trình độ' : 'Kiểm tra trình độ'),
-        h('button', { class: 'ghost', onclick: () => { state.vgroup = state.level; save(); go('vocab'); } }, 'Học từ vựng ' + state.level)
-      )
-    ),
-    h('div', { class: 'grid2' },
-      h('button', { class: 'big', onclick: () => go('speak') }, 'Nghe và nói'),
-      h('button', { class: 'big', onclick: () => go('talk') }, 'Hội thoại')
-    ),
+    h('div', { class: 'mayrow' }, mascot(mood), h('div', { class: 'speech' }, say[0], h('small', null, say[1]))),
+    h('div', { class: 'lvbar' }, h('span', { class: 'lvn' }, 'Cấp ' + lv), h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Điểm lên cấp', 'aria-valuenow': into, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `width:${into}%` })), h('span', { class: 'xpn' }, `${LV_TITLES[Math.min(lv - 1, LV_TITLES.length - 1)]}`)),
+    curNode ? h('button', { class: 'acc big cta', onclick: () => openSheet(curNode) }, `Tiếp tục: ${curNode.kind === 'U' ? 'Bài ' + curNode.u.n + ', ' : ''}${curNode.label}`) : h('button', { class: 'acc big cta', onclick: () => go('lessons') }, 'Mở khóa bài học'),
+    dueAll ? h('button', { class: 'ghost cta', onclick: () => { state.vgroup = state.vgroup || (curNode ? curNode.id : state.level); save(); go('vocab'); } }, `🧠 Ôn ${dueAll} từ đến hạn`) : '',
+    h('div', { class: 'card quests' },
+      h('div', { class: 'qhead' }, h('b', null, 'Nhiệm vụ hôm nay'),
+        h('button', { class: 'chest' + (ready ? ' ready' : ''), disabled: !ready, 'aria-label': ready ? 'Mở rương thưởng' : q.claimed ? 'Đã nhận rương' : 'Rương thưởng, hoàn thành 3 nhiệm vụ để mở', onclick: claimChest }, q.claimed ? '🎉' : ready ? '🎁' : '🔒')),
+      ...QUESTS.map(([k, ic, txt, tg]) => {
+        const v = Math.min(q[k], tg);
+        return h('div', { class: 'qrow' + (v >= tg ? ' done' : '') }, h('div', { class: 'qico' }, v >= tg ? '✔️' : ic),
+          h('div', { class: 'qbody' }, h('div', { class: 'qtxt' }, h('span', null, txt), h('span', null, `${v}/${tg}`)), h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(100 * v / tg)}%` }))));
+      }),
+      h('p', { class: 'mute' }, q.claimed ? 'Đã nhận rương hôm nay. Mai có nhiệm vụ mới.' : 'Xong cả 3 nhiệm vụ để mở rương, nhận 50 XP.')),
+    ...(LESSONS ? [h('h2', null, 'Hành trình của bạn'), h('p', { class: 'zonehint' }, 'Chạm vào đám mây để chọn cách học.'), journeyMap(zones, curId)]
+      : [h('div', { class: 'card' }, h('b', null, 'Bài học theo cuốn sách và buổi học với giáo viên'), h('p', { class: 'mute' }, 'Chưa mở khóa. Mở xong, bản đồ hành trình sẽ hiện ở đây.'), h('button', { onclick: () => go('lessons') }, 'Mở khóa bài học'))]),
+    h('div', { class: 'tools' }, h('h2', null, 'Học thêm'),
+      h('div', { class: 'card' },
+        h('b', null, state.placed ? `Bộ từ chung, trình độ ${state.level}` : 'Bộ từ chung theo trình độ'),
+        h('p', { class: 'mute' }, state.placed ? 'Muốn đo lại? Bài ngắn, 16 câu, khoảng 4 phút.' : 'Làm bài 16 câu (khoảng 4 phút) để app chọn bài vừa sức.'),
+        h('div', { class: 'row grow' },
+          h('button', { class: state.placed ? 'ghost' : 'acc', onclick: () => go('test') }, state.placed ? 'Đo lại trình độ' : 'Kiểm tra trình độ'),
+          h('button', { class: 'ghost', onclick: () => { state.vgroup = state.level; save(); go('vocab'); } }, 'Học từ ' + state.level))),
+      h('div', { class: 'grid2' }, h('button', { class: 'big', onclick: () => go('speak') }, '🎤 Nghe và nói'), h('button', { class: 'big', onclick: () => go('talk') }, '🧩 Hội thoại'))),
     settingsCard()
   );
 }
@@ -295,7 +421,7 @@ function gramCard(s) {
 function classView(n) {
   if (!LESSONS || !LESSONS.class) { needClassData(); return; }
   const c = LESSONS.class.find(x => x.n === +n); if (!c) { go('lessons'); return; }
-  const g = 'L' + c.n; const btns = [];
+  const g = 'L' + c.n; const btns = []; state.seen = state.seen || {}; state.seen[g] = 1; save();
   if (c.v.length) btns.push(h('button', { onclick: () => { state.vgroup = g; save(); go('vocab'); } }, `Học từ vựng (${c.v.length})`));
   if (c.v.length >= 4) btns.push(h('button', { onclick: () => { state.vgroup = g; save(); go('quiz'); } }, 'Ôn tập theo câu'));
   if (c.speak.length) btns.push(h('button', { class: 'ghost', onclick: () => { state.sgroup = g; save(); go('speak'); } }, `Luyện nói (${c.speak.length})`));
@@ -448,7 +574,7 @@ function vocabView() {
         const first = !again.has(key);
         if (ok) { s.box = Math.min(s.box + 1, 6); s.due = d + INTERVALS[s.box]; if (first) knew++; }
         else { s.box = 0; s.due = d; const n = (again.get(key) || 0) + 1; again.set(key, n); if (n < 3) queue.push(w); }
-        state.srs[key] = s; queue.shift(); done++; if (ok) addXP(2); mark(); show();
+        state.srs[key] = s; queue.shift(); done++; if (ok) addXP(2); addQuest('cards'); mark(); show();
       }
       root.append(
         h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: menu }, '← Dừng'), h('span', { class: 'mute' }, `Còn ${queue.length} thẻ`)),
@@ -639,7 +765,7 @@ function quizView() {
       const opts = q.o.map(o => h('button', { class: 'opt', onclick: e => pick(e.currentTarget, o) }, o));
       function pick(btn, o) {
         opts.forEach(b => { b.disabled = true; if (b.textContent === q.a) b.classList.add('right'); });
-        if (o === q.a) { right++; addXP(3); } else { btn.classList.add('wrong'); wrong.push(q.w); }
+        if (o === q.a) { right++; addXP(3); addQuest('right'); } else { btn.classList.add('wrong'); wrong.push(q.w); }
         mark(); speak(isU(gid) && q.w[2] ? q.w[2] : q.w[0]);
         fb.replaceChildren(h('p', { class: o === q.a ? 'good' : 'miss' }, o === q.a ? 'Đúng rồi' : `Đáp án: ${q.a}`),
           q.w[2] ? h('div', null, h('p', { class: 'ex' }, q.w[2]), ipaEl(q.w[2], 'center'), h('div', { class: 'center' }, srcTag(q.w)), h('div', { style: 'margin:8px 0' }, sayCheck(q.w[2]))) : null,
@@ -685,7 +811,7 @@ function testView() {
 }
 
 /* ---------- khởi động ---------- */
-const ME = { h, ipaEl, ipaTxt, get state() { return state; }, save, speak, words, sents, srcSelect, shuffle, go, spk, sayCheck, addXP, mark, main, setCleanup: fn => { cleanup = fn; }, lessons: () => LESSONS };
+const ME = { h, quest: addQuest, ipaEl, ipaTxt, get state() { return state; }, save, speak, words, sents, srcSelect, shuffle, go, spk, sayCheck, addXP, mark, main, setCleanup: fn => { cleanup = fn; }, lessons: () => LESSONS };
 const G = window.__games ? window.__games(ME) : {};
 if (G.play) { VIEWS.play = G.play; VIEWS.story = G.story; }
 paintBadge(); route();

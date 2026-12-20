@@ -110,7 +110,7 @@ window.__games = function (ME) {
         h('p', { class: 'mute' }, ws.length < 4 ? 'Bộ này chưa đủ từ để chơi. Chọn bài khác ở ô phía trên.' : ''));
     }
     function endCard(title, big, lines, again, xp) {
-      stop(); if (xp) addXP(xp); confetti();
+      stop(); if (xp) addXP(xp); ME.quest('games'); confetti();
       root.replaceChildren(h('div', { class: 'card center' }, h('h1', null, title), h('div', { class: 'score' }, big),
         lines.map(l => h('p', null, l)), xp ? h('p', { class: 'good' }, `+${xp} XP`) : null,
         h('div', { class: 'row grow' }, h('button', { onclick: again }, 'Chơi lại'), h('button', { class: 'ghost', onclick: menu }, 'Về trò chơi'))));
@@ -171,7 +171,7 @@ window.__games = function (ME) {
         const nextBtn = () => h('button', { class: 'big', onclick: () => { i++; ask(); } }, i + 1 >= qs.length || hearts <= 0 ? 'Xem kết quả' : 'Câu tiếp');
         check.onclick = () => {
           const ok = ans.map(c => c.t.toLowerCase()).join(' ') === toks.map(t => t.toLowerCase()).join(' ');
-          if (ok) { solved = true; got++; beep(true); mark(); addXP(2); speak(target); fb.replaceChildren(h('p', { class: 'good' }, 'Đúng rồi!'), ipaEl(target, 'center'), nextBtn()); check.disabled = true; return; }
+          if (ok) { solved = true; got++; beep(true); mark(); addXP(2); ME.quest('right'); speak(target); fb.replaceChildren(h('p', { class: 'good' }, 'Đúng rồi!'), ipaEl(target, 'center'), nextBtn()); check.disabled = true; return; }
           tries++; hearts--; beep(false); heartsEl.textContent = '❤️'.repeat(Math.max(hearts, 0)) || '💔';
           if (tries >= 2 || hearts <= 0) { solved = true; fb.replaceChildren(h('p', { class: 'miss' }, 'Đáp án: ' + target), nextBtn()); speak(target); check.disabled = true; }
           else fb.replaceChildren(h('p', { class: 'miss' }, 'Chưa đúng. Nghe lại rồi thử lần nữa.'));
@@ -249,7 +249,7 @@ window.__games = function (ME) {
       const list = opts.map(o => h('button', { class: 'opt', onclick: e => pick(e.currentTarget, o) }, o, ipaEl(o)));
       function pick(btn, o) {
         if (o !== t.a) { mistakes++; beep(false); btn.classList.add('wrong'); btn.disabled = true; hint.textContent = 'Câu này chưa hợp lắm. Thử câu khác nhé.'; return; }
-        beep(true); mark(); addXP(4); list.forEach(b => { b.disabled = true; }); btn.classList.add('right');
+        beep(true); mark(); addXP(4); ME.quest('right'); list.forEach(b => { b.disabled = true; }); btn.classList.add('right');
         chat.append(h('div', { class: 'msg me' }, h('div', { class: 'bub me' }, t.a, ipaEl(t.a), h('div', null, spk(t.a, false, 'Nghe câu của bạn'))), h('span', { class: 'av', 'aria-hidden': 'true' }, '🙂')));
         i++; ctrl.replaceChildren(h('div', { style: 'margin-bottom:10px' }, sayCheck(t.a)), h('button', { class: 'big', onclick: nextTurn }, i >= turns.length ? 'Kết thúc chương' : 'Tiếp tục'));
         scroll();
@@ -259,7 +259,7 @@ window.__games = function (ME) {
     function finish() {
       const s = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
       state.stories = state.stories || {}; if ((state.stories[u.n] || 0) < s) state.stories[u.n] = s; save();
-      addXP(20 + s * 10); beep(true); confetti();
+      addXP(20 + s * 10); ME.quest('games'); beep(true); confetti();
       chat.append(narr(st.outro));
       ctrl.replaceChildren(h('div', { class: 'card center' }, h('div', { class: 'score' }, starsTxt(s)), h('p', null, mistakes ? `Bạn chọn nhầm ${mistakes} lần.` : 'Không nhầm lần nào.'), h('p', { class: 'good' }, `+${20 + s * 10} XP`),
         h('div', { class: 'row grow' }, h('button', { onclick: () => { state.pgroup = 'U' + u.n; save(); go('play'); } }, '🎮 Chơi game bài này'),
