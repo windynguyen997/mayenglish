@@ -202,3 +202,6 @@ body.hasflow main{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
 .stext{flex:1;min-width:0}
 .stext .mute{font-size:.82rem;line-height:1.3}
 .step button{min-height:44px;padding:6px 14px;flex:none}
+
+.admcorner{position:fixed;top:66px;right:8px;z-index:20;width:36px;height:36px;padding:0;opacity:.55;font-size:16px}
+.admcorner:hover,.admcorner:focus-visible{opacity:1}

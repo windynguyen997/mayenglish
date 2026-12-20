@@ -648,7 +648,7 @@ function vocabView() {
     root.append(
       h('h1', null, 'Từ vựng'),
       srcSelect(gid, id => { gid = id; state.vgroup = id; save(); menu(); }),
-      isU(gid) ? h('div', { class: 'row grow tabs2' }, h('button', { class: 'big', 'aria-current': 'true' }, '🃏 Học'), h('button', { class: 'ghost big', onclick: () => admin('') }, '🛠 Quản lý')) : null,
+      isU(gid) ? h('button', { class: 'icon ghost admcorner', 'aria-label': 'Quản lý từ vựng (admin)', title: 'Quản lý từ vựng', onclick: () => admin('') }, '🛠') : null,
       h('div', { class: 'card' },
         ws.length ? h('div', { class: 'stat' },
           h('div', null, h('b', null, fresh), 'từ mới'), h('div', null, h('b', null, due), 'cần ôn'), h('div', null, h('b', null, learned), 'đã thuộc')) :
@@ -688,10 +688,10 @@ function vocabView() {
       box.append(c);
     }
     q.addEventListener('input', paint);
-    root.replaceChildren(h('h1', null, 'Từ vựng'),
+    root.replaceChildren(h('h1', null, 'Từ vựng (admin)'),
       srcSelect(gid, id => { gid = id; state.vgroup = id; save(); admin(''); }),
-      h('div', { class: 'row grow tabs2' }, h('button', { class: 'ghost big', onclick: menu }, '🃏 Học'), h('button', { class: 'big', 'aria-current': 'true' }, '🛠 Quản lý')),
-      h('p', { class: 'mute' }, groupName(gid)), h('div', { style: 'margin:8px 0' }, q), box);
+      h('button', { class: 'ghost', onclick: menu }, '← Quay lại học từ'),
+      h('p', { class: 'mute' }, 'Quản lý: ' + groupName(gid)), h('div', { style: 'margin:8px 0' }, q), box);
     paint();
     const back = all.filter(v => gone.includes(v.w));
     if (back.length) root.append(h('h2', null, `Đã xóa (${back.length})`), h('div', { class: 'card' }, ...back.map(v => h('div', { class: 'listrow' }, h('div', { class: 't' }, h('b', null, v.w), v.vi), h('button', { class: 'ghost', onclick: () => restore(v) }, 'Khôi phục')))));
