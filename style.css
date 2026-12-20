@@ -218,3 +218,8 @@ input.blank{width:7.5em;margin:0 4px;padding:2px 8px;display:inline-block}
 .lis .listrow input[type=text]{flex:0 1 9em;width:9em}
 .lis .listrow .t{flex:1 1 auto}
 .audioslot{margin:8px 0}
+.picgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.picgrid figure{margin:0;text-align:center}
+.picgrid img{width:100%;border-radius:10px;display:block}
+.picgrid figcaption{font-weight:800;margin-top:2px}
+.faceimg{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:0 0 auto}
