@@ -183,3 +183,22 @@ input[type=search]{width:100%;min-height:48px;padding:10px 12px;border:2px solid
 .sheet button.big{width:100%;margin-top:12px}
 .tools{margin-top:18px}
 .zonehint{font-size:.85rem;color:var(--mute);font-weight:700;text-align:center;margin:4px 0 0}
+
+/* ---------- lộ trình từng bước ---------- */
+.flowbar{position:fixed;left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:7;display:flex;align-items:center;gap:8px;background:#fff;border:2px solid var(--ok);border-radius:20px;padding:8px 8px 8px 14px;box-shadow:0 5px 0 var(--ok-d),0 8px 20px rgba(20,39,94,.18)}
+.flowbar .ftxt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.flowbar .ftxt b{font-size:.8rem;color:var(--ok-d)}
+.flowbar .ftxt span{font-size:.82rem;font-weight:800;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flowbar button{min-height:46px;padding:6px 12px;font-size:.9rem}
+.flowbar button.icon{min-width:46px;padding:6px}
+body.hasflow main{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
+.steps{margin:14px 0}
+.step{display:flex;align-items:center;gap:12px;background:#fff;border:2px solid var(--line);border-radius:18px;padding:12px;margin:10px 0;box-shadow:0 4px 0 var(--edge)}
+.step.next{border-color:var(--acc);box-shadow:0 4px 0 var(--acc-d)}
+.step.done{background:var(--ok-l);border-color:#a5e6c8;box-shadow:0 4px 0 #a5e6c8}
+.snum{flex:none;width:38px;height:38px;border-radius:50%;background:var(--pri-l);color:var(--pri-d);display:flex;align-items:center;justify-content:center;font-weight:900}
+.step.next .snum{background:var(--acc);color:#fff}
+.step.done .snum{background:var(--ok);color:#fff}
+.stext{flex:1;min-width:0}
+.stext .mute{font-size:.82rem;line-height:1.3}
+.step button{min-height:44px;padding:6px 14px;flex:none}
