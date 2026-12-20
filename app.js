@@ -195,6 +195,7 @@ let cleanup = null;
 const main = document.getElementById('main');
 const VIEWS = { home: homeView, lessons: lessonsView, unit: unitView, class: classView, grammar: grammarView, dict: dictView, path: pathView, vocab: vocabView, speak: speakView, talk: talkView, quiz: quizView, test: testView };
 function route() {
+  ['vgroup', 'sgroup', 'pgroup', 'dgroup', 'cur'].forEach(k => { if (/^L\d/.test(state[k] || '')) delete state[k]; });
   if (cleanup) { try { cleanup(); } catch (e) { /* bỏ qua */ } cleanup = null; }
   if (hasTTS) speechSynthesis.cancel();
   try { if (sayRecog) sayRecog.abort(); } catch (e) { /* bỏ qua */ }
@@ -255,11 +256,6 @@ function mapZones() {
     const z = book[Math.floor(i / 6)] || book[3];
     zones.push({ name: z[0], sub: 'Bài sách', color: z[1], nodes: LESSONS.units.slice(i, i + 6).map(u => ({ id: 'U' + u.n, kind: 'U', icon: (u.story || {}).icon || '📘', label: u.vi, u })) });
   }
-  const cl = (LESSONS.class || []).filter(c => c.v.length || c.speak.length || c.gram.length);
-  const mk = c => ({ id: 'L' + c.n, kind: 'L', icon: c.n >= 100 ? '🏅' : String(c.n), label: c.t, c });
-  const a = cl.filter(c => c.n <= 36), b = cl.filter(c => c.n > 36);
-  if (a.length) zones.push({ name: 'Vùng cùng cô: nền tảng', sub: 'Buổi 1-36', color: '#a99bff,#7d6bff', nodes: a.map(mk) });
-  if (b.length) zones.push({ name: 'Vùng cùng cô: giao tiếp', sub: 'Buổi 37 trở đi', color: '#6fd0e8,#2aa6c8', nodes: b.map(mk) });
   return zones;
 }
 function nodeDone(n) {
@@ -270,7 +266,7 @@ function nodeDone(n) {
 }
 /* ---------- Lộ trình học từng bước ---------- */
 const STEP_INFO = {
-  gram: ['📝', 'Đọc ghi chú ngữ pháp', 'Xem lại các mẫu câu cô đã dạy trong buổi này.'],
+  gram: ['📝', 'Đọc ghi chú ngữ pháp', 'Xem lại các mẫu câu cô đã dạy cho bài này.'],
   vocab: ['🃏', 'Học từ vựng', 'Xem từ, nghe, đọc theo và tự đánh giá nhớ hay chưa.'],
   dict: ['✍️', 'Nghe chép chính tả', 'Nghe từng câu và gõ lại, máy chấm từng chữ.'],
   speak: ['🎤', 'Luyện nói từng câu', 'Nghe câu mẫu, nói theo, máy chấm điểm.'],
@@ -284,7 +280,7 @@ const FLOW_ROUTE = { gram: 'class', vocab: 'vocab', dict: 'dict', speak: 'speak'
 function stepsFor(g) {
   const ws = words(g).length, ss = sents(g).length, u = unitOf(g); const s = [];
   if (!u && !ws && !ss) return s;
-  if (g[0] === 'L' && u && u.gram && u.gram.length) s.push('gram');
+  if (u && u.gram && u.gram.length) s.push('gram');
   if (ws) s.push('vocab');
   if (ss) s.push('dict', 'speak');
   if (g[0] === 'U' && u && u.dialogs && u.dialogs.length) s.push('talkread', 'talkfree');
@@ -391,6 +387,7 @@ function openSheet(n) {
       h('button', { onclick: act(setG('sgroup', 'speak')) }, '🎤 Luyện nói'),
       h('button', { onclick: act(() => go('dict/' + g)) }, '✍️ Chép chính tả'),
       h('button', { class: 'ghost', onclick: act(() => { state.tunit = n.u.n; save(); go('talk'); }) }, '🧩 Hội thoại'),
+      h('button', { class: 'ghost', onclick: act(() => go('class/' + n.u.n)) }, '📝 Ngữ pháp của cô'),
       h('button', { class: 'ghost', onclick: act(() => go('unit/' + n.u.n)) }, '📋 Chi tiết bài')));
   } else {
     const c = n.c;
@@ -466,7 +463,7 @@ function homeView() {
       }),
       h('p', { class: 'mute' }, q.claimed ? 'Đã nhận rương hôm nay. Mai có nhiệm vụ mới.' : 'Xong cả 3 nhiệm vụ để mở rương, nhận 50 XP.')),
     ...(LESSONS ? [h('h2', null, 'Hành trình của bạn'), h('p', { class: 'zonehint' }, 'Chạm vào đám mây để chọn cách học.'), journeyMap(zones, curId)]
-      : [h('div', { class: 'card' }, h('b', null, 'Bài học theo cuốn sách và buổi học với giáo viên'), h('p', { class: 'mute' }, 'Chưa mở khóa. Mở xong, bản đồ hành trình sẽ hiện ở đây.'), h('button', { onclick: () => go('lessons') }, 'Mở khóa bài học'))]),
+      : [h('div', { class: 'card' }, h('b', null, 'Bài học theo sách, kèm từ vựng và ghi chú của cô'), h('p', { class: 'mute' }, 'Chưa mở khóa. Mở xong, bản đồ hành trình sẽ hiện ở đây.'), h('button', { onclick: () => go('lessons') }, 'Mở khóa bài học'))]),
     h('div', { class: 'tools' }, h('h2', null, 'Học thêm'),
       h('div', { class: 'card' },
         h('b', null, state.placed ? `Bộ từ chung, trình độ ${state.level}` : 'Bộ từ chung theo trình độ'),
@@ -526,40 +523,36 @@ function needClassData() {
     h('p', { class: 'mute' }, LESSONS ? 'Có nội dung mới. Nhập mật khẩu một lần để cập nhật.' : 'Nội dung này nằm trong bài học đã khóa. Nhập mật khẩu để mở.'), lockCard());
 }
 function gramCard(s) {
-  return h('div', { class: 'card gram' }, h('b', null, s.t),
+  return h('div', { class: 'card gram' }, h('b', null, s.t), s.b ? h('div', { class: 'mute' }, s.b) : null,
     ...(s.n || []).map(t => h('p', { class: 'gnote' }, t)),
     ...(s.ex || []).map(e => h('div', { class: 'listrow' }, h('div', { class: 't' }, e, ipaEl(e)), spk(e, false, 'Nghe'))));
 }
 function classView(n) {
-  if (!LESSONS || !LESSONS.class) { needClassData(); return; }
-  const c = LESSONS.class.find(x => x.n === +n); if (!c) { go('lessons'); return; }
-  const g = 'L' + c.n; const btns = []; state.seen = state.seen || {}; state.seen[g] = 1; save();
-  if (c.v.length) btns.push(h('button', { onclick: () => { state.vgroup = g; save(); go('vocab'); } }, `Học từ vựng (${c.v.length})`));
-  if (c.v.length >= 4) btns.push(h('button', { onclick: () => { state.vgroup = g; save(); go('quiz'); } }, 'Ôn tập theo câu'));
-  if (c.speak.length) btns.push(h('button', { class: 'ghost', onclick: () => { state.sgroup = g; save(); go('speak'); } }, `Luyện nói (${c.speak.length})`));
-  if (c.v.length >= 4) btns.push(h('button', { class: 'ghost', onclick: () => { state.pgroup = g; save(); go('play'); } }, '🎮 Chơi game'));
-  main.append(h('button', { class: 'ghost', onclick: () => go('lessons') }, '← Tất cả bài'),
-    h('div', { class: 'hero', style: 'background:linear-gradient(135deg,#7bb7a8,#1f6f64);margin-top:10px' }, h('div', { class: 'heroicon', 'aria-hidden': 'true' }, '🧑‍🏫'),
-      h('div', null, h('div', { class: 'heroch' }, c.n >= 100 ? 'Chủ đề' : 'Buổi ' + c.n), h('div', { class: 'herot' }, c.t))),
-    h('div', { class: 'grid2' }, ...btns));
-  if (c.gram.length) main.append(h('h2', null, 'Ghi chú ngữ pháp và cách nói'));
-  c.gram.forEach(s => main.append(gramCard(s)));
+  if (!LESSONS || !LESSONS.phatam) { needClassData(); return; }
+  const u = LESSONS.units.find(x => x.n === +n); if (!u) { go('lessons'); return; }
+  const g = 'U' + u.n; state.seen = state.seen || {}; state.seen[g] = 1; save();
+  main.append(h('button', { class: 'ghost', onclick: () => go('unit/' + u.n) }, '← Bài ' + u.n),
+    h('h1', null, `Ngữ pháp: Bài ${u.n} ${u.vi}`), h('p', { class: 'mute' }, 'Ghi chú rút từ các buổi học với giáo viên, gom theo bài sách.'));
+  if (!u.gram.length) main.append(h('p', { class: 'mute' }, 'Bài này chưa có ghi chú ngữ pháp từ buổi học với cô.'));
+  u.gram.forEach(x => main.append(gramCard(x)));
 }
 function grammarView() {
-  if (!LESSONS || !LESSONS.class) { needClassData(); return; }
+  if (!LESSONS || !LESSONS.phatam) { needClassData(); return; }
   const list = h('div'); const q = h('input', { type: 'search', placeholder: 'Tìm trong ngữ pháp, ví dụ: wish, prefer, would rather', 'aria-label': 'Tìm trong ngữ pháp' });
   const lowTxt = s => (s.t + ' ' + (s.n || []).join(' ') + ' ' + (s.ex || []).join(' ')).toLowerCase();
   function paint() {
     const key = q.value.trim().toLowerCase(); list.replaceChildren(); let total = 0;
-    LESSONS.class.filter(c => c.gram.length).forEach(c => {
-      const gs = key ? c.gram.filter(s => lowTxt(s).includes(key)) : c.gram; if (!gs.length) return; total += gs.length;
-      const d = h('details', { class: 'gsec' }, h('summary', null, className(c), h('span', { class: 'mute' }, `  (${gs.length})`)), ...gs.map(gramCard));
+    const secs = LESSONS.units.filter(u => u.gram.length).map(u => [`Bài ${u.n}: ${u.vi}`, u.gram]);
+    secs.push(['Phát âm và bảng IPA (buổi 1 đến 8)', LESSONS.phatam]);
+    secs.forEach(([name, all]) => {
+      const gs = key ? all.filter(x => lowTxt(x).includes(key)) : all; if (!gs.length) return; total += gs.length;
+      const d = h('details', { class: 'gsec' }, h('summary', null, name, h('span', { class: 'mute' }, `  (${gs.length})`)), ...gs.map(gramCard));
       if (key) d.open = true; list.append(d);
     });
     if (!total) list.append(h('p', { class: 'mute' }, 'Không thấy mục nào khớp.'));
   }
   q.addEventListener('input', paint); paint();
-  main.append(h('h1', null, 'Ngữ pháp'), h('p', { class: 'mute' }, 'Ghi chú rút từ các buổi học với giáo viên. Bấm tên buổi để mở. Bấm loa để nghe ví dụ.'), h('div', { style: 'margin:8px 0' }, q), list);
+  main.append(h('h1', null, 'Ngữ pháp'), h('p', { class: 'mute' }, 'Ghi chú rút từ các buổi học với giáo viên, gom theo bài sách. Bấm tên bài để mở. Bấm loa để nghe ví dụ.'), h('div', { style: 'margin:8px 0' }, q), list);
 }
 function lessonsView() {
   main.append(h('h1', null, 'Bài học theo sách'));
@@ -578,12 +571,8 @@ function lessonsView() {
       h('div', { class: 'ut' }, h('span', { class: 'tag' }, 'Bài ' + u.n), h('b', null, u.vi), h('div', { class: 'mute' }, u.en))),
       h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(100 * learned / ws.length)}%` })), h('div', { class: 'mute' }, `${learned}/${ws.length} từ đã thuộc · Truyện: ${sc ? '⭐'.repeat(sc) : 'chưa đọc'}`)));
   });
-  if (LESSONS.class && LESSONS.class.length) {
-    main.append(h('h2', null, 'Buổi học với giáo viên'), h('p', { class: 'mute' }, 'Từ vựng, câu luyện nói và ghi chú ngữ pháp rút từ file học của bạn.'),
-      h('a', { href: '#/grammar', class: 'card unitcard' }, h('b', null, '📝 Ghi chú ngữ pháp'), h('div', { class: 'mute' }, 'Tất cả mục ngữ pháp, chia theo buổi, có tìm kiếm.')));
-    LESSONS.class.filter(c => c.v.length || c.speak.length || c.gram.length).forEach(c => main.append(h('a', { href: '#/class/' + c.n, class: 'card unitcard' }, h('b', null, className(c)),
-      h('div', { class: 'mute' }, ` từ · ${c.speak.length} câu nói · ${c.gram.length} mục ngữ pháp`))));
-  } else main.append(h('div', { class: 'card' }, h('p', null, 'Có nội dung mới: buổi học với giáo viên và ngữ pháp. Nhập mật khẩu một lần để cập nhật.'), lockCard()));
+  if (LESSONS.phatam) main.append(h('a', { href: '#/grammar', class: 'card unitcard' }, h('b', null, '📝 Ghi chú ngữ pháp và phát âm'), h('div', { class: 'mute' }, 'Tất cả ghi chú của cô, gom theo bài, có tìm kiếm.')));
+  else main.append(h('div', { class: 'card' }, h('p', null, 'Có nội dung mới: bài học đã gom theo sách. Nhập mật khẩu một lần để cập nhật.'), lockCard()));
   main.append(h('button', { class: 'bad', onclick: () => { if (confirm('Gỡ bài học khỏi máy này? Muốn học lại phải nhập mật khẩu.')) { localStorage.removeItem(LESSON_KEY); localStorage.removeItem(LESSON_KEY + '.pw'); localStorage.removeItem(LESSON_KEY + '.iv'); LESSONS = null; route(); } } }, 'Gỡ bài học khỏi máy này'));
 }
 function unitView(n) {
