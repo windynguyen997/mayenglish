@@ -1091,7 +1091,8 @@ function quizView() {
     const lu = isU(gid) ? unitOf(gid) : null;
     root.replaceChildren(h('h1', null, 'Bài tập'),
       ...(lu && lu.listen ? [h('div', { class: 'card' }, h('b', null, '🎧 Nghe và bài tập trong sách'), h('p', { class: 'mute' }, `Bài ${lu.n}: nghe audio và làm ${lu.listen.parts.length} phần bài tập của sách, máy chấm đúng sai.`),
-        h('button', { class: 'acc big', onclick: () => { state.vgroup = gid; save(); go('listen/' + lu.n); } }, 'Làm bài tập nghe'))] : []),
+        h('button', { class: 'acc big', onclick: () => { state.vgroup = gid; save(); go('listen/' + lu.n); } }, 'Làm bài tập nghe'))] : (lu ? [h('div', { class: 'card' }, h('b', null, '🎧 Nghe và bài tập trong sách'), h('p', { class: 'mute' }, 'Bài này chưa có phần nghe. Hiện mới làm xong bài 1, các bài còn lại tớ đang làm tiếp.'),
+        h('button', { class: 'ghost big', onclick: () => { state.vgroup = 'U1'; save(); go('listen/1'); } }, 'Mở bài 1'))] : [])),
       isU(gid) ? h('h2', null, 'Ôn tập theo câu') : null,
       h('p', { class: 'mute' }, isU(gid) ? '10 câu lấy từ script của bài: điền từ vào chỗ trống, nghe câu chọn từ, rồi đọc to cả câu.' : '10 câu: chọn nghĩa, điền từ vào câu, và nghe rồi chọn từ.'),
       srcSelect(gid, id => { gid = id; state.vgroup = id; save(); menu(); }),
