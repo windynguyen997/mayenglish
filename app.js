@@ -351,6 +351,7 @@ function homeView() {
     h('div', { class: 'mayrow' }, mascot(mood), h('div', { class: 'speech' }, say[0], h('small', null, say[1]))),
     h('div', { class: 'lvbar' }, h('span', { class: 'lvn' }, 'Cấp ' + lv), h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Điểm lên cấp', 'aria-valuenow': into, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `width:${into}%` })), h('span', { class: 'xpn' }, `${LV_TITLES[Math.min(lv - 1, LV_TITLES.length - 1)]}`)),
     curNode ? h('button', { class: 'acc big cta', onclick: () => openSheet(curNode) }, `Tiếp tục: ${curNode.kind === 'U' ? 'Bài ' + curNode.u.n + ', ' : ''}${curNode.label}`) : h('button', { class: 'acc big cta', onclick: () => go('lessons') }, 'Mở khóa bài học'),
+    h('button', { class: 'ghost cta', onclick: () => go('dict/' + (curNode ? curNode.id : '')) }, '✍️ Nghe chép chính tả'),
     dueAll ? h('button', { class: 'ghost cta', onclick: () => { state.vgroup = state.vgroup || (curNode ? curNode.id : state.level); save(); go('vocab'); } }, `🧠 Ôn ${dueAll} từ đến hạn`) : '',
     h('div', { class: 'card quests' },
       h('div', { class: 'qhead' }, h('b', null, 'Nhiệm vụ hôm nay'),
