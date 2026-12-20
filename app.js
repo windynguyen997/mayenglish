@@ -82,8 +82,10 @@ try { const t = localStorage.getItem(LESSON_KEY); if (t) LESSONS = JSON.parse(t)
 const isU = g => /^[UL]\d+$/.test(g || '');
 const unitOf = g => !LESSONS ? null : String(g)[0] === 'L' ? ((LESSONS.class || []).find(c => c.n === +String(g).slice(1)) || null) : (LESSONS.units.find(u => u.n === +String(g).slice(1)) || null);
 const className = c => c.n >= 100 ? 'Chủ đề: ' + c.t : `Buổi ${c.n}: ${c.t}`;
-const words = g => isU(g) ? ((unitOf(g) || { v: [] }).v.map(v => [v.w, v.vi, v.ex, v.src, v.m])) : g === 'Mine' ? state.custom.words : D.vocab[g] || [];
-const sents = g => isU(g) ? ((unitOf(g) || { speak: [] }).speak) : g === 'Mine' ? state.custom.sentences : D.sentences[g] || [];
+const delW = g => ((state.del || {}).w || {})[g] || [];
+const delS = g => ((state.del || {}).s || {})[g] || [];
+const words = g => isU(g) ? ((unitOf(g) || { v: [] }).v.filter(v => !delW(g).includes(v.w)).map(v => [v.w, v.vi, v.ex, v.src, v.m])) : g === 'Mine' ? state.custom.words : D.vocab[g] || [];
+const sents = g => isU(g) ? ((unitOf(g) || { speak: [] }).speak.filter(x => !delS(g).includes(x))) : g === 'Mine' ? state.custom.sentences : D.sentences[g] || [];
 const sk = (g, w) => g + '|' + w[0];
 const groupName = id => { if (isU(id)) { const u = unitOf(id); return !u ? id : id[0] === 'L' ? className(u) : `Bài ${u.n}: ${u.vi}`; } return (GROUPS.find(g => g.id === id) || {}).name || id; };
 const srcTag = w => w[3] === 'class' ? h('span', { class: 'tag' }, 'Câu trong file buổi học') : w[3] === 'script' ? h('span', { class: 'tag' }, 'Câu trong script') : w[3] === 'own' ? h('span', { class: 'tag own' }, 'Câu tớ đặt') : null;
@@ -646,6 +648,7 @@ function vocabView() {
     root.append(
       h('h1', null, 'Từ vựng'),
       srcSelect(gid, id => { gid = id; state.vgroup = id; save(); menu(); }),
+      isU(gid) ? h('div', { class: 'row grow tabs2' }, h('button', { class: 'big', 'aria-current': 'true' }, '🃏 Học'), h('button', { class: 'ghost big', onclick: () => admin('') }, '🛠 Quản lý')) : null,
       h('div', { class: 'card' },
         ws.length ? h('div', { class: 'stat' },
           h('div', null, h('b', null, fresh), 'từ mới'), h('div', null, h('b', null, due), 'cần ôn'), h('div', null, h('b', null, learned), 'đã thuộc')) :
@@ -656,6 +659,42 @@ function vocabView() {
         )
       )
     );
+  }
+  const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hitRe = w => { const f = [w[0], w[4]].filter(Boolean).map(x => esc(x.toLowerCase())); return new RegExp('(^|[^a-z])(' + f.join('|') + ')([^a-z]|$)'); };
+  function admin(q0) {
+    const u = unitOf(gid); if (!u) { menu(); return; }
+    const all = u.v, gone = delW(gid);
+    const q = h('input', { type: 'search', placeholder: 'Tìm từ để xem hoặc xóa', value: q0 || '', 'aria-label': 'Tìm từ' });
+    const box = h('div');
+    const del = w => {
+      const re = hitRe(w); const rel = sents(gid).filter(x => re.test(x.toLowerCase()));
+      const msg = `Xóa từ "${w[0]}"?\n\nSẽ xóa luôn câu ví dụ của từ này và ${rel.length} câu luyện nói có chứa từ này` + (rel.length ? ':\n- ' + rel.slice(0, 3).join('\n- ') + (rel.length > 3 ? '\n- ...' : '') : '.') + '\n\nCó thể khôi phục ở cuối trang này.';
+      if (!confirm(msg)) return;
+      state.del = state.del || { w: {}, s: {} }; state.del.w = state.del.w || {}; state.del.s = state.del.s || {};
+      (state.del.w[gid] = state.del.w[gid] || []).push(w[0]);
+      (state.del.s[gid] = state.del.s[gid] || []).push(...rel);
+      delete state.srs[sk(gid, w)]; save(); toast('Đã xóa "' + w[0] + '"'); admin(q.value);
+    };
+    const restore = v => { state.del.w[gid] = state.del.w[gid].filter(x => x !== v.w); save(); admin(q.value); };
+    function paint() {
+      const k = q.value.trim().toLowerCase(); box.replaceChildren();
+      const cur = words(gid).filter(w => !k || (w[0] + ' ' + w[1]).toLowerCase().includes(k));
+      box.append(h('p', { class: 'mute' }, `${cur.length} từ${k ? ' khớp' : ''}. Bấm 🗑 để xóa từ và các câu luyện có liên quan.`));
+      const c = h('div', { class: 'card' });
+      cur.forEach(w => c.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, h('b', null, w[0]), w[1], w[2] ? h('div', { class: 'mute' }, w[2]) : null, srcTag(w)),
+        h('button', { class: 'icon ghost', 'aria-label': 'Xóa từ ' + w[0], onclick: () => del(w) }, '🗑'))));
+      if (!cur.length) c.append(h('p', { class: 'mute' }, 'Không có từ nào.'));
+      box.append(c);
+    }
+    q.addEventListener('input', paint);
+    root.replaceChildren(h('h1', null, 'Từ vựng'),
+      srcSelect(gid, id => { gid = id; state.vgroup = id; save(); admin(''); }),
+      h('div', { class: 'row grow tabs2' }, h('button', { class: 'ghost big', onclick: menu }, '🃏 Học'), h('button', { class: 'big', 'aria-current': 'true' }, '🛠 Quản lý')),
+      h('p', { class: 'mute' }, groupName(gid)), h('div', { style: 'margin:8px 0' }, q), box);
+    paint();
+    const back = all.filter(v => gone.includes(v.w));
+    if (back.length) root.append(h('h2', null, `Đã xóa (${back.length})`), h('div', { class: 'card' }, ...back.map(v => h('div', { class: 'listrow' }, h('div', { class: 't' }, h('b', null, v.w), v.vi), h('button', { class: 'ghost', onclick: () => restore(v) }, 'Khôi phục')))));
   }
   function list() {
     root.replaceChildren(h('button', { class: 'ghost', onclick: menu }, '← Quay lại'), h('h1', null, groupName(gid)));
