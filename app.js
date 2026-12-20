@@ -204,7 +204,7 @@ function route() {
   const [id, arg] = (location.hash.replace('#/', '') || 'home').split('/');
   const v = VIEWS[id] || homeView;
   nav.querySelectorAll('a').forEach(a => a.removeAttribute('aria-current'));
-  const tabId = (id === 'unit' || id === 'story' || id === 'class') ? 'lessons' : (id === 'dict' || id === 'listen') ? 'speak' : id === 'path' ? 'home' : (VIEWS[id] ? id : 'home');
+  const tabId = (id === 'unit' || id === 'story' || id === 'class') ? 'lessons' : id === 'dict' ? 'speak' : id === 'listen' ? 'quiz' : id === 'path' ? 'home' : (VIEWS[id] ? id : 'home');
   const cur = nav.querySelector(`a[data-id="${tabId}"]`); if (cur) cur.setAttribute('aria-current', 'page');
   main.replaceChildren(); window.scrollTo(0, 0);
   v(arg);
@@ -616,7 +616,7 @@ function listenView(n) {
   const u = LESSONS.units.find(x => x.n === +n); if (!u || !u.listen) { go('listen'); return; }
   const g = 'U' + u.n; state.lis = state.lis || {}; const L = state.lis[g] = state.lis[g] || {};
   const norm = t => String(t).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  main.append(h('button', { class: 'ghost', onclick: () => go(state.flow && state.flow.g === g ? 'path/' + g : 'unit/' + u.n) }, '← Quay lại'),
+  main.append(h('button', { class: 'ghost', onclick: () => go(state.flow && state.flow.g === g ? 'path/' + g : 'quiz') }, '← Quay lại'),
     h('h1', null, `🎧 Bài ${u.n}: ${u.vi}`),
     h('p', { class: 'mute' }, 'Bấm phát audio, làm bài rồi bấm "Chấm bài". Sau khi chấm sẽ xem được lời thoại.'));
   u.listen.parts.forEach(pt => {
@@ -1088,7 +1088,11 @@ function quizView() {
   let gid = state.vgroup || state.level; const root = h('div'); main.append(root);
   function menu() {
     const n = words(gid).length;
-    root.replaceChildren(h('h1', null, isU(gid) ? 'Ôn tập theo câu' : 'Bài tập'),
+    const lu = isU(gid) ? unitOf(gid) : null;
+    root.replaceChildren(h('h1', null, 'Bài tập'),
+      ...(lu && lu.listen ? [h('div', { class: 'card' }, h('b', null, '🎧 Nghe và bài tập trong sách'), h('p', { class: 'mute' }, `Bài ${lu.n}: nghe audio và làm ${lu.listen.parts.length} phần bài tập của sách, máy chấm đúng sai.`),
+        h('button', { class: 'acc big', onclick: () => { state.vgroup = gid; save(); go('listen/' + lu.n); } }, 'Làm bài tập nghe'))] : []),
+      isU(gid) ? h('h2', null, 'Ôn tập theo câu') : null,
       h('p', { class: 'mute' }, isU(gid) ? '10 câu lấy từ script của bài: điền từ vào chỗ trống, nghe câu chọn từ, rồi đọc to cả câu.' : '10 câu: chọn nghĩa, điền từ vào câu, và nghe rồi chọn từ.'),
       srcSelect(gid, id => { gid = id; state.vgroup = id; save(); menu(); }),
       h('div', { class: 'card' }, h('button', { class: 'big', disabled: n < 4, onclick: run }, 'Làm bài'), n < 4 ? h('p', { class: 'mute' }, 'Cần ít nhất 4 từ trong bộ này.') : null));
