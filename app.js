@@ -17,7 +17,7 @@ const INTERVALS = [0, 1, 2, 4, 8, 16, 32];
 const DEFAULTS = {
   level: 'A1', accent: 'en-US', placed: false, goal: 10,
   srs: {}, streak: { last: 0, n: 0 }, daily: { day: 0, count: 0 },
-  custom: { words: [], sentences: [] }, vgroup: null, sgroup: null, tunit: null, unit: null, pgroup: null, xp: 0, best: {}, stories: {}, sfx: true, quest: { day: 0, cards: 0, games: 0, right: 0, claimed: false }, cur: null, seen: {}
+  custom: { words: [], sentences: [] }, vgroup: null, sgroup: null, tunit: null, unit: null, pgroup: null, xp: 0, best: {}, stories: {}, sfx: true, quest: { day: 0, cards: 0, games: 0, right: 0, claimed: false }, cur: null, seen: {}, dict: {}, dgroup: null
 };
 let state = load();
 function load() {
@@ -129,7 +129,7 @@ function speak(text, slow) {
   u.lang = state.accent;
   const v = voices.find(x => x.lang.replace('_', '-') === state.accent) || voices.find(x => x.lang.toLowerCase().startsWith('en'));
   if (v) u.voice = v;
-  u.rate = slow ? 0.6 : 0.92;
+  u.rate = typeof slow === 'number' ? slow : (slow ? 0.6 : 0.92);
   speechSynthesis.speak(u);
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -191,7 +191,7 @@ TABS.forEach(([id, label, path]) => {
 });
 let cleanup = null;
 const main = document.getElementById('main');
-const VIEWS = { home: homeView, lessons: lessonsView, unit: unitView, class: classView, grammar: grammarView, vocab: vocabView, speak: speakView, talk: talkView, quiz: quizView, test: testView };
+const VIEWS = { home: homeView, lessons: lessonsView, unit: unitView, class: classView, grammar: grammarView, dict: dictView, vocab: vocabView, speak: speakView, talk: talkView, quiz: quizView, test: testView };
 function route() {
   if (cleanup) { try { cleanup(); } catch (e) { /* bỏ qua */ } cleanup = null; }
   if (hasTTS) speechSynthesis.cancel();
@@ -199,7 +199,7 @@ function route() {
   const [id, arg] = (location.hash.replace('#/', '') || 'home').split('/');
   const v = VIEWS[id] || homeView;
   nav.querySelectorAll('a').forEach(a => a.removeAttribute('aria-current'));
-  const tabId = (id === 'unit' || id === 'story' || id === 'class') ? 'lessons' : (VIEWS[id] ? id : 'home');
+  const tabId = (id === 'unit' || id === 'story' || id === 'class') ? 'lessons' : id === 'dict' ? 'speak' : (VIEWS[id] ? id : 'home');
   const cur = nav.querySelector(`a[data-id="${tabId}"]`); if (cur) cur.setAttribute('aria-current', 'page');
   main.replaceChildren(); window.scrollTo(0, 0);
   v(arg);
@@ -284,6 +284,7 @@ function openSheet(n) {
       h('button', { onclick: act(setG('vgroup', 'quiz')) }, '✅ Ôn tập câu'),
       h('button', { onclick: act(setG('pgroup', 'play')) }, '🎮 Chơi game'),
       h('button', { onclick: act(setG('sgroup', 'speak')) }, '🎤 Luyện nói'),
+      h('button', { onclick: act(() => go('dict/' + g)) }, '✍️ Chép chính tả'),
       h('button', { class: 'ghost', onclick: act(() => { state.tunit = n.u.n; save(); go('talk'); }) }, '🧩 Hội thoại'),
       h('button', { class: 'ghost', onclick: act(() => go('unit/' + n.u.n)) }, '📋 Chi tiết bài')));
   } else {
@@ -292,7 +293,7 @@ function openSheet(n) {
     else sheet.append(h('button', { class: 'acc big', onclick: act(() => go('class/' + c.n)) }, '📝 Xem ghi chú'));
     const bt = [];
     if (c.v.length >= 4) bt.push(h('button', { onclick: act(setG('vgroup', 'quiz')) }, '✅ Ôn tập câu'), h('button', { onclick: act(setG('pgroup', 'play')) }, '🎮 Chơi game'));
-    if (c.speak.length) bt.push(h('button', { onclick: act(setG('sgroup', 'speak')) }, '🎤 Luyện nói'));
+    if (c.speak.length) bt.push(h('button', { onclick: act(setG('sgroup', 'speak')) }, '🎤 Luyện nói'), h('button', { onclick: act(() => go('dict/' + g)) }, '✍️ Chép chính tả'));
     bt.push(h('button', { class: 'ghost', onclick: act(() => go('class/' + c.n)) }, c.gram.length ? '📝 Ngữ pháp' : '📋 Chi tiết buổi'));
     sheet.append(h('div', { class: 'grid2' }, ...bt));
   }
@@ -367,7 +368,7 @@ function homeView() {
         h('div', { class: 'row grow' },
           h('button', { class: state.placed ? 'ghost' : 'acc', onclick: () => go('test') }, state.placed ? 'Đo lại trình độ' : 'Kiểm tra trình độ'),
           h('button', { class: 'ghost', onclick: () => { state.vgroup = state.level; save(); go('vocab'); } }, 'Học từ ' + state.level))),
-      h('div', { class: 'grid2' }, h('button', { class: 'big', onclick: () => go('speak') }, '🎤 Nghe và nói'), h('button', { class: 'big', onclick: () => go('talk') }, '🧩 Hội thoại'))),
+      h('div', { class: 'grid2' }, h('button', { class: 'big', onclick: () => go('speak') }, '🎤 Nghe và nói'), h('button', { class: 'big', onclick: () => go('talk') }, '🧩 Hội thoại')), h('button', { class: 'big acc cta', style: 'margin-top:10px', onclick: () => go('dict') }, '✍️ Nghe chép chính tả')),
     settingsCard()
   );
 }
@@ -613,6 +614,103 @@ function vocabView() {
 }
 
 /* ---------- Nghe và nói ---------- */
+/* ---------- Chép chính tả: nghe từng câu, gõ lại ---------- */
+const dkey = s => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
+function dictDiff(target, typed) {
+  const tw = target.split(/\s+/).filter(Boolean); const tk = tw.map(w => dkey(w).join(''));
+  const yw = typed.split(/\s+/).filter(Boolean).map(w => dkey(w).join('')).filter(Boolean);
+  const n = tk.length, m = yw.length; const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = tk[i] === yw[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0, hit = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && tk[i] === yw[j]) { out.push({ w: tw[i], t: 'ok' }); i++; j++; hit++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { out.push({ w: yw[j], t: 'extra' }); j++; }
+    else { out.push({ w: tw[i], t: 'miss' }); i++; }
+  }
+  return { parts: out, pct: n ? Math.round(100 * hit / n) : 0, hit, n };
+}
+function dictView(arg) {
+  let gid = arg || state.dgroup || state.sgroup || state.level; state.dgroup = gid; save();
+  const root = h('div'); main.append(root);
+  state.dict = state.dict || {};
+  const prog = g => state.dict[g] || (state.dict[g] = {});
+  function menu() {
+    root.replaceChildren();
+    const ss = sents(gid); const pr = prog(gid); const done = ss.filter((_, i) => (pr[i] || 0) >= 90).length;
+    root.append(h('h1', null, '✍️ Nghe chép chính tả'), h('p', { class: 'mute' }, 'Nghe từng câu, gõ lại những gì nghe được. Máy chấm từng chữ và chỉ chỗ sai.'),
+      srcSelect(gid, id => { gid = id; state.dgroup = id; save(); menu(); }, [...LEVELS, 'Mine']));
+    if (!ss.length) { root.append(h('div', { class: 'card' }, h('p', null, 'Bài này chưa có câu để chép. Chọn bài khác nhé.'))); return; }
+    const first = Math.max(0, ss.findIndex((_, i) => (pr[i] || 0) < 90));
+    root.append(h('div', { class: 'card' },
+      h('div', { class: 'qtxt' }, h('span', null, 'Tiến độ'), h('span', null, `${done}/${ss.length} câu đạt`)),
+      h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(100 * done / ss.length)}%` })),
+      h('div', { class: 'row grow', style: 'margin-top:10px' },
+        h('button', { class: 'acc big', onclick: () => practice(done === ss.length ? 0 : first) }, done === ss.length ? 'Chép lại từ đầu' : done ? 'Chép tiếp' : 'Bắt đầu chép'),
+        h('button', { class: 'ghost big', onclick: transcript }, '📄 Xem toàn bộ lời'))));
+    const lc = h('div', { class: 'card' });
+    ss.forEach((_, i) => { const p = pr[i]; lc.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, h('b', null, 'Câu ' + (i + 1)), h('span', { class: 'mute' }, p == null ? 'Chưa chép' : `Điểm cao nhất: ${p}%`)), h('button', { class: 'icon' + (p >= 90 ? ' ok' : ''), 'aria-label': 'Chép câu ' + (i + 1), onclick: () => practice(i) }, p >= 90 ? '✔' : '▶'))); });
+    root.append(lc);
+  }
+  function transcript() {
+    const ss = sents(gid);
+    root.replaceChildren(h('button', { class: 'ghost', onclick: menu }, '← Quay lại'), h('h1', null, 'Toàn bộ lời'), h('p', { class: 'mute' }, groupName(gid)),
+      h('div', { class: 'card' }, ss.map((s, i) => h('div', { class: 'listrow' }, h('div', { class: 't' }, h('span', { class: 'mute' }, 'Câu ' + (i + 1)), h('div', null, s), ipaEl(s)), spk(s, false, 'Nghe câu ' + (i + 1))))));
+  }
+  function practice(i) {
+    const ss = sents(gid); const text = ss[i]; const pr = prog(gid);
+    let rate = 0.9, hints = 0, checked = false;
+    const words = text.split(/\s+/).filter(Boolean);
+    const box = h('textarea', { placeholder: 'Gõ những gì cậu nghe được...', rows: 3, autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Gõ câu nghe được' });
+    const out = h('div', { 'aria-live': 'polite' });
+    const hint = h('p', { class: 'mute center' });
+    const play = (r) => speak(text, r || rate);
+    const rateBtn = h('button', { class: 'ghost', onclick: () => { rate = rate === 0.9 ? 0.6 : rate === 0.6 ? 1.1 : 0.9; rateBtn.textContent = rl(); play(); } });
+    const rl = () => rate === 0.6 ? '🐢 Chậm' : rate === 1.1 ? '🐇 Nhanh' : '🚶 Vừa';
+    rateBtn.textContent = rl();
+    const checkBtn = h('button', { class: 'big' }, 'Kiểm tra');
+    function nextStep() { if (i < ss.length - 1) practice(i + 1); else finishAll(); }
+    function check() {
+      const typed = box.value.trim();
+      if (!typed) { toast('Cậu gõ vài chữ rồi hãy kiểm tra nhé.'); box.focus(); return; }
+      checked = true; const r = dictDiff(text, typed); mark();
+      const good = r.pct >= 90; const old = pr[i];
+      if (old == null || r.pct > old) { pr[i] = r.pct; }
+      if (good && !(old >= 90)) { addXP(hints ? 2 : 4); addQuest('right'); }
+      save(); G.beep(good);
+      const shown = h('p', { class: 'sentence', style: 'font-size:1.25rem' }, r.parts.map(p => [h('span', { class: p.t === 'ok' ? 'hit' : p.t === 'miss' ? 'miss' : '', style: p.t === 'extra' ? 'text-decoration:line-through;color:var(--mute)' : '' }, p.t === 'miss' ? '___ ' + p.w : p.w), ' ']));
+      out.replaceChildren(h('div', { class: 'score' }, r.pct + '%'),
+        h('p', { class: 'center' }, good ? (r.pct === 100 ? 'Chính xác hoàn toàn! 🎉' : 'Rất tốt, đạt rồi!') : 'Gần đúng rồi. Xem chỗ đỏ rồi nghe lại nhé.'),
+        shown, h('p', { class: 'mute center' }, 'Xanh: đúng · Đỏ: thiếu hoặc sai · Gạch ngang: chữ thừa'),
+        ipaEl(text, 'center'),
+        h('div', { class: 'row grow' }, h('button', { class: 'ghost', onclick: () => { out.replaceChildren(); box.value = ''; checked = false; box.focus(); play(); } }, '↻ Làm lại câu này'), h('button', { onclick: nextStep }, i < ss.length - 1 ? 'Câu sau →' : 'Hoàn thành')));
+      if (good) toast('+' + (hints ? 2 : 4) + ' XP');
+      setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    }
+    checkBtn.onclick = check;
+    box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!checked) check(); } });
+    const hintBtn = h('button', { class: 'ghost', onclick: () => { if (hints >= words.length) return; hints++; hint.textContent = 'Gợi ý: ' + words.slice(0, hints).join(' ') + (hints < words.length ? ' ...' : ''); } }, '💡 Gợi ý');
+    const showBtn = h('button', { class: 'bad', onclick: () => { out.replaceChildren(h('p', { class: 'sentence', style: 'font-size:1.25rem' }, text), ipaEl(text, 'center'), h('div', { class: 'row grow' }, h('button', { class: 'ghost', onclick: () => play() }, '🔊 Nghe lại'), h('button', { onclick: nextStep }, i < ss.length - 1 ? 'Câu sau →' : 'Hoàn thành'))); } }, '👁 Xem đáp án');
+    const dots = h('div', { class: 'row', style: 'gap:5px;margin:6px 0' }, ss.map((_, k) => h('span', { style: `width:${k === i ? 18 : 9}px;height:9px;border-radius:9px;background:${(pr[k] || 0) >= 90 ? 'var(--ok)' : k === i ? 'var(--acc)' : 'var(--line)'}` })));
+    root.replaceChildren(
+      h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: menu }, '← Danh sách'), h('span', { class: 'mute' }, `Câu ${i + 1}/${ss.length}`)), dots,
+      h('div', { class: 'card' },
+        h('div', { class: 'center' }, h('button', { class: 'acc', style: 'width:96px;height:96px;border-radius:50%;font-size:2.4rem;padding:0', 'aria-label': 'Nghe câu', onclick: () => play() }, '🔊')),
+        h('div', { class: 'row grow', style: 'margin-top:12px' }, rateBtn, hintBtn), hint,
+        box, h('div', { style: 'margin-top:10px' }, checkBtn), h('div', { style: 'margin-top:8px' }, showBtn), out),
+      h('div', { class: 'row grow' },
+        h('button', { class: 'ghost', disabled: i === 0, onclick: () => practice(i - 1) }, '← Câu trước'),
+        h('button', { class: 'ghost', disabled: i === ss.length - 1, onclick: () => practice(i + 1) }, 'Câu sau →')));
+    setTimeout(() => play(), 250);
+  }
+  function finishAll() {
+    const ss = sents(gid); const pr = prog(gid); const done = ss.filter((_, i) => (pr[i] || 0) >= 90).length;
+    addXP(10); ME_quest(); G.confetti();
+    root.replaceChildren(h('div', { class: 'card center' }, h('div', { class: 'bigemo' }, '🏆'), h('h1', null, 'Xong bài chép!'), h('p', null, `${done}/${ss.length} câu đạt từ 90% trở lên. Thưởng 10 XP.`),
+      h('div', { class: 'row grow' }, h('button', { class: 'ghost', onclick: menu }, 'Về danh sách'), h('button', { onclick: () => go('home') }, 'Về bản đồ'))));
+  }
+  const ME_quest = () => addQuest('games');
+  menu();
+}
 function speakView() {
   let lv = state.sgroup || state.level; const root = h('div'); main.append(root);
   let stream = null, mediaRec = null, recUrl = null, recog = null;
@@ -620,7 +718,7 @@ function speakView() {
   function stopStream() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
   function menu() {
     root.replaceChildren(h('h1', null, 'Nghe và nói'), h('p', { class: 'mute' }, 'Nghe câu mẫu, nói theo, rồi nghe lại giọng mình để so sánh.'),
-      srcSelect(lv, id => { lv = id; state.sgroup = id; save(); menu(); }, [...LEVELS, 'Mine']));
+      srcSelect(lv, id => { lv = id; state.sgroup = id; save(); menu(); }, [...LEVELS, 'Mine']), h('button', { class: 'ghost cta', onclick: () => go('dict/' + lv) }, '✍️ Chép chính tả bộ này'));
     const ss = sents(lv); const c = h('div', { class: 'card' });
     if (!ss.length) c.append(h('p', null, 'Chưa có câu nào. Vào Trang chủ để thêm câu của bạn.'));
     ss.forEach((s, i) => c.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, s), h('button', { class: 'icon', 'aria-label': 'Luyện câu ' + (i + 1), onclick: () => practice(i) }, '▶'))));
