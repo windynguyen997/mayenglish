@@ -623,8 +623,10 @@ function listenView(n) {
     const card = h('div', { class: 'card lis' });
     card.append(h('b', null, pt.t), h('div', { class: 'mute' }, `Trang ${pt.page}${pt.tn ? ' · ' + pt.tn : ''}`), h('p', null, pt.ins));
     if (pt.track) {
-      card.append(h('iframe', { class: 'lisaudio', src: 'https://drive.google.com/file/d/' + pt.track + '/preview', allow: 'autoplay', title: 'Audio ' + pt.t, loading: 'lazy' }),
-        h('a', { class: 'mute', href: 'https://drive.google.com/file/d/' + pt.track + '/view', target: '_blank', rel: 'noopener' }, 'Không nghe được? Mở audio trên Drive'));
+      const slot = h('div', { class: 'audioslot' });
+      const open = () => slot.replaceChildren(h('iframe', { class: 'lisaudio', src: 'https://drive.google.com/file/d/' + pt.track + '/preview', allow: 'autoplay', title: 'Audio ' + pt.t }));
+      slot.append(h('button', { class: 'acc', onclick: open }, '▶ Mở audio để nghe'));
+      card.append(slot, h('a', { class: 'mute', href: 'https://drive.google.com/file/d/' + pt.track + '/view', target: '_blank', rel: 'noopener' }, 'Không nghe được? Mở audio trên Drive'));
     }
     const out = h('div', { 'aria-live': 'polite' });
     let check = null; const sel = [];
@@ -638,12 +640,13 @@ function listenView(n) {
       check = () => pt.items.map((it, i) => ({ ok: sel[i].value.toLowerCase() === it.a.toLowerCase(), ans: it.a, got: sel[i].value }));
     } else if (pt.kind === 'choice') {
       pt.items.forEach((it, i) => {
-        sel[i] = -1; const row = h('div', { class: 'qrow' }, h('div', null, `${i + 1}. ${it.q}`)); const bs = [];
+        sel[i] = -1; const row = h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`)); const bs = [];
         it.o.forEach((o, k) => { const b = h('button', { class: 'ghost opt', onclick: () => { sel[i] = k; bs.forEach((x, j) => x.classList.toggle('pick', j === k)); } }, String.fromCharCode(97 + k) + '. ' + o); bs.push(b); row.append(b); });
         card.append(row);
       });
       check = () => pt.items.map((it, i) => ({ ok: sel[i] === it.a, ans: String.fromCharCode(97 + it.a) + '. ' + it.o[it.a], got: sel[i] >= 0 ? String.fromCharCode(97 + sel[i]) : '' }));
     } else if (pt.kind === 'write') {
+      if (pt.opts) card.append(h('div', { class: 'optlist' }, ...pt.opts.map(o => h('div', null, o))));
       pt.items.forEach((it, i) => { sel[i] = h('input', { type: 'text', 'aria-label': it.q, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }); card.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, it.q), sel[i])); });
       check = () => pt.items.map((it, i) => ({ ok: it.a.some(a => norm(a) === norm(sel[i].value)), ans: it.a[0], got: sel[i].value }));
     } else if (pt.kind === 'blank') {
@@ -652,12 +655,13 @@ function listenView(n) {
       check = () => pt.ans.map((a, i) => ({ ok: norm(a) === norm(sel[i].value), ans: a, got: sel[i].value }));
     } else if (pt.kind === 'repeat') {
       pt.items.forEach(t => card.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, t, ipaEl(t), trEl(t)), spk(t, false, 'Nghe câu'))));
-      pt.items.forEach(t => card.append(h('div', { class: 'qrow' }, h('div', { class: 'mute' }, t), sayCheck(t))));
+      pt.items.forEach(t => card.append(h('div', { class: 'lq' }, h('div', { class: 'mute' }, t), sayCheck(t))));
       if (pt.note) card.append(h('details', null, h('summary', null, 'Cách nối âm'), ...pt.note.map(x => h('p', { class: 'gnote' }, x))));
     }
     if (check) {
       card.append(h('button', { class: 'big', onclick: () => {
         const r = check(); const okn = r.filter(x => x.ok).length;
+        if (pt.kind === 'choice') card.querySelectorAll('.lq').forEach((row, i) => row.querySelectorAll('.opt').forEach((b, k) => { b.classList.remove('right', 'wrong'); if (k === pt.items[i].a) b.classList.add('right'); else if (k === sel[i]) b.classList.add('wrong'); }));
         const first = L[pt.k] === undefined; L[pt.k] = okn; if (first) { addXP(5); addQuest('right'); } save(); mark();
         out.replaceChildren(h('p', { class: 'center' }, h('b', null, `${okn}/${r.length} câu đúng`)),
           ...r.map((x, i) => h('div', { class: 'listrow' }, h('div', { class: 't' }, `${i + 1}. `, x.ok ? '✔ Đúng' : `✘ Cậu chọn: ${x.got || '(chưa chọn)'}. Đáp án: ${x.ans}`))));
