@@ -135,12 +135,17 @@ function speak(text, slow) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function listen(onText, onDone, onErr) {
   const r = new SR();
-  r.lang = state.accent; r.interimResults = false; r.maxAlternatives = 1;
-  let got = false;
-  r.onresult = e => { got = true; onText(e.results[0][0].transcript); };
-  r.onerror = e => { onErr(e.error); };
-  r.onend = () => { onDone(got); };
-  try { r.start(); } catch (e) { onErr('start'); }
+  r.lang = state.accent; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  let text = '', timer = null, hard = null, failed = false;
+  const stopIt = () => { try { r.stop(); } catch (e) { /* bỏ qua */ } };
+  const rearm = () => { clearTimeout(timer); timer = setTimeout(stopIt, 3200); };
+  r.onresult = e => { text = ''; for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + ' '; rearm(); };
+  r.onerror = e => { failed = true; clearTimeout(timer); clearTimeout(hard); onErr(e.error); };
+  r.onend = () => {
+    clearTimeout(timer); clearTimeout(hard); if (failed) return;
+    const t = text.trim(); if (t) onText(t); onDone(!!t);
+  };
+  try { r.start(); timer = setTimeout(stopIt, 12000); hard = setTimeout(stopIt, 45000); } catch (e) { onErr('start'); }
   return r;
 }
 function micMsg(code) {
@@ -504,13 +509,33 @@ function sayCheck(text) {
   const out = h('div', { 'aria-live': 'polite' });
   const btn = h('button', { class: 'ghost', disabled: !SR }, '🎤 Đọc to cả câu');
   btn.onclick = () => {
-    out.replaceChildren(h('p', { class: 'mute' }, 'Đang nghe... hãy đọc cả câu.')); btn.disabled = true;
-    sayRecog = listen(heard => {
-      const r = compare(text, heard); mark();
-      out.replaceChildren(h('p', { class: 'center' }, h('b', null, r.pct + '% '), r.marks.map(([w, ok]) => [h('span', { class: ok ? 'hit' : 'miss' }, w), ' '])),
+    const r = new SR(); sayRecog = r;
+    r.lang = state.accent; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    let finals = '', interim = '', timer = null, hard = null, ended = false, failed = false;
+    const live = h('p', { class: 'mute center' });
+    const done = h('button', { class: 'ok' }, '✔ Xong, chấm điểm');
+    const show = () => { live.textContent = (finals + interim).trim() ? '“' + (finals + interim).trim() + '”' : 'Cứ thong thả, đọc khi cậu sẵn sàng...'; };
+    const finish = () => { try { r.stop(); } catch (e) { /* bỏ qua */ } };
+    const rearm = () => { clearTimeout(timer); timer = setTimeout(finish, 3200); };
+    out.replaceChildren(h('p', { class: 'mute center' }, 'Đang nghe. Máy chờ cậu đọc xong, im khoảng 3 giây hoặc bấm nút dưới để chấm.'), live, h('div', { class: 'center' }, done));
+    show(); btn.disabled = true; done.onclick = finish;
+    hard = setTimeout(finish, 45000); timer = setTimeout(finish, 12000);
+    r.onresult = e => {
+      interim = ''; finals = '';
+      for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finals += t + ' '; else interim += t; }
+      show(); rearm();
+    };
+    r.onerror = e => { failed = true; clearTimeout(timer); clearTimeout(hard); btn.disabled = false; if (e.error !== 'no-speech' && e.error !== 'aborted') out.replaceChildren(h('p', { class: 'note' }, micMsg(e.error))); else if (e.error === 'no-speech') out.replaceChildren(h('p', { class: 'note' }, micMsg('no-speech'))); };
+    r.onend = () => {
+      if (ended) return; ended = true; clearTimeout(timer); clearTimeout(hard); btn.disabled = false;
+      const heard = (finals + interim).trim();
+      if (failed) return;
+      if (!heard) { out.replaceChildren(h('p', { class: 'mute' }, 'Chưa nghe được gì. Bấm thử lại.')); return; }
+      const res = compare(text, heard); mark();
+      out.replaceChildren(h('p', { class: 'center' }, h('b', null, res.pct + '% '), res.marks.map(([w, ok]) => [h('span', { class: ok ? 'hit' : 'miss' }, w), ' '])),
         h('p', { class: 'mute center' }, 'Máy nghe được: “' + heard + '”. Từ đỏ là chỗ máy chưa nghe ra, hãy nghe mẫu rồi thử lại.'));
-    }, () => { btn.disabled = false; if (out.textContent.startsWith('Đang nghe')) out.replaceChildren(h('p', { class: 'mute' }, 'Chưa nghe được gì. Bấm thử lại.')); },
-      code => { btn.disabled = false; out.replaceChildren(h('p', { class: 'note' }, micMsg(code))); });
+    };
+    try { r.start(); } catch (e) { btn.disabled = false; out.replaceChildren(h('p', { class: 'note' }, micMsg('start'))); }
   };
   return h('div', null, btn, SR ? null : h('p', { class: 'mute' }, 'Máy này chưa hỗ trợ chấm tự động. Dùng mục Nghe-nói để ghi âm và tự so sánh.'), out);
 }
