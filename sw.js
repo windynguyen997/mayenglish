@@ -1,5 +1,5 @@
 // LÆ°u sáºµn cÃ¡c file cá»§a app Ä‘á»ƒ má»Ÿ Ä‘Æ°á»£c khi máº¥t máº¡ng.
-const CACHE = 'mayenglish-v27';
+const CACHE = 'mayenglish-v28';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'game.js', 'ipa.js', 'tr.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

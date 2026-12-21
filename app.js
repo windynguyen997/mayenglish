@@ -85,9 +85,20 @@ const className = c => c.n >= 100 ? 'Chủ đề: ' + c.t : `Buổi ${c.n}: ${c.
 const delW = g => ((state.del || {}).w || {})[g] || [];
 const delS = g => ((state.del || {}).s || {})[g] || [];
 const words = g => isU(g) ? ((unitOf(g) || { v: [] }).v.filter(v => !delW(g).includes(v.w)).map(v => [v.w, v.vi, v.ex, v.src, v.m])) : g === 'Mine' ? state.custom.words : D.vocab[g] || [];
-const sents = g => isU(g) ? ((unitOf(g) || { speak: [] }).speak.filter(x => !delS(g).includes(x))) : g === 'Mine' ? state.custom.sentences : D.sentences[g] || [];
+const isC = g => /^C\d+\.\d+$/.test(g || '');
+const convsOf = n => {
+  const u = LESSONS && LESSONS.units.find(x => x.n === +n); if (!u || !u.listen) return [];
+  const out = [];
+  u.listen.parts.forEach(pt => {
+    if (pt.script) pt.script.forEach(cv => out.push({ t: `${pt.t} · No. ${cv[0]}`, lines: cv.slice(1) }));
+    if (pt.k === 'di' && pt.lines) { let k = 0; out.push({ t: 'Dictation (book)', lines: pt.lines.map(l => l.replace(/\{\}/g, () => [].concat(pt.ans[k++])[0])) }); }
+  });
+  return out.map(c => ({ t: c.t, lines: c.lines.map(l => l.replace(/^[AB]:\s*/, '').trim()).filter(Boolean) })).filter(c => c.lines.length);
+};
+const convSents = g => { const [n, k] = g.slice(1).split('.'); const c = convsOf(n)[+k]; return c ? c.lines : []; };
+const sents = g => isC(g) ? convSents(g) : isU(g) ? ((unitOf(g) || { speak: [] }).speak.filter(x => !delS(g).includes(x))) : g === 'Mine' ? state.custom.sentences : D.sentences[g] || [];
 const sk = (g, w) => g + '|' + w[0];
-const groupName = id => { if (isU(id)) { const u = unitOf(id); return !u ? id : id[0] === 'L' ? className(u) : `Bài ${u.n}: ${u.vi}`; } return (GROUPS.find(g => g.id === id) || {}).name || id; };
+const groupName = id => { if (isC(id)) { const [n, k] = id.slice(1).split('.'); const c = convsOf(n)[+k]; return `Bài ${n}: ${c ? c.t : ''}`; } if (isU(id)) { const u = unitOf(id); return !u ? id : id[0] === 'L' ? className(u) : `Bài ${u.n}: ${u.vi}`; } return (GROUPS.find(g => g.id === id) || {}).name || id; };
 const srcTag = w => w[3] === 'class' ? h('span', { class: 'tag' }, 'Câu trong file buổi học') : w[3] === 'script' ? h('span', { class: 'tag' }, 'Câu trong script') : w[3] === 'own' ? h('span', { class: 'tag own' }, 'Câu tớ đặt') : null;
 async function unlockLessons(pw) {
   const r = await fetch('lessons.enc', { cache: 'no-store' });
@@ -196,7 +207,7 @@ TABS.forEach(([id, label, path]) => {
 });
 let cleanup = null;
 const main = document.getElementById('main');
-const VIEWS = { listen: listenView, home: homeView, lessons: lessonsView, unit: unitView, class: classView, grammar: grammarView, dict: dictView, path: pathView, vocab: vocabView, speak: speakView, talk: talkView, quiz: quizView, test: testView };
+const VIEWS = { dictc: dictcView, listen: listenView, home: homeView, lessons: lessonsView, unit: unitView, class: classView, grammar: grammarView, dict: dictView, path: pathView, vocab: vocabView, speak: speakView, talk: talkView, quiz: quizView, test: testView };
 function route() {
   ['vgroup', 'sgroup', 'pgroup', 'dgroup', 'cur'].forEach(k => { if (/^L\d/.test(state[k] || '')) delete state[k]; });
   if (cleanup) { try { cleanup(); } catch (e) { /* bỏ qua */ } cleanup = null; }
@@ -458,7 +469,6 @@ function homeView() {
     h('div', { class: 'mayrow' }, mascot(mood), h('div', { class: 'speech' }, say[0], h('small', null, say[1]))),
     h('div', { class: 'lvbar' }, h('span', { class: 'lvn' }, 'Cấp ' + lv), h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Điểm lên cấp', 'aria-valuenow': into, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: `width:${into}%` })), h('span', { class: 'xpn' }, `${LV_TITLES[Math.min(lv - 1, LV_TITLES.length - 1)]}`)),
     curNode ? h('button', { class: 'acc big cta', onclick: () => go('path/' + curNode.id) }, `Tiếp tục: ${curNode.kind === 'U' ? 'Bài ' + curNode.u.n + ', ' : ''}${curNode.label}`) : h('button', { class: 'acc big cta', onclick: () => go('lessons') }, 'Mở khóa bài học'),
-    h('button', { class: 'ghost cta', onclick: () => go('dict/' + (curNode ? curNode.id : '')) }, '✍️ Nghe chép chính tả'),
     dueAll ? h('button', { class: 'ghost cta', onclick: () => { state.vgroup = state.vgroup || (curNode ? curNode.id : state.level); save(); go('vocab'); } }, `🧠 Ôn ${dueAll} từ đến hạn`) : '',
     h('div', { class: 'card quests' },
       h('div', { class: 'qhead' }, h('b', null, 'Nhiệm vụ hôm nay'),
@@ -478,7 +488,7 @@ function homeView() {
         h('div', { class: 'row grow' },
           h('button', { class: state.placed ? 'ghost' : 'acc', onclick: () => go('test') }, state.placed ? 'Đo lại trình độ' : 'Kiểm tra trình độ'),
           h('button', { class: 'ghost', onclick: () => { state.vgroup = state.level; save(); go('vocab'); } }, 'Học từ ' + state.level))),
-      h('div', { class: 'grid2' }, h('button', { class: 'big', onclick: () => go('speak') }, '🎤 Nghe và nói'), h('button', { class: 'big', onclick: () => go('talk') }, '🧩 Hội thoại')), h('button', { class: 'big acc cta', style: 'margin-top:10px', onclick: () => go('dict') }, '✍️ Nghe chép chính tả')),
+      h('div', { class: 'grid2' }, h('button', { class: 'big', onclick: () => go('speak') }, '🎤 Nghe và nói'), h('button', { class: 'big', onclick: () => go('talk') }, '🧩 Hội thoại'))),
     settingsCard()
   );
 }
@@ -843,6 +853,16 @@ function dictDiff(target, typed) {
   }
   return { parts: out, pct: n ? Math.round(100 * hit / n) : 0, hit, n };
 }
+function dictcView(n) {
+  if (!LESSONS) { go('lessons'); return; }
+  const u = LESSONS.units.find(x => x.n === +n); if (!u || !u.listen) { go('quiz'); return; }
+  state.dict = state.dict || {};
+  const cs = convsOf(u.n);
+  main.append(h('button', { class: 'ghost', onclick: () => go('quiz') }, '← Bài tập'), h('h1', null, `✍️ Unit ${u.n}: dictate the conversations`),
+    h('p', { class: 'mute' }, 'Pick a conversation. You hear one line at a time and type it. The app marks every word.'));
+  cs.forEach((c, k) => { const g = `C${u.n}.${k}`; const pr = state.dict[g] || {}; const done = c.lines.filter((_, i) => (pr[i] || 0) >= 90).length;
+    main.append(h('a', { href: '#/dict/' + g, class: 'card unitcard' }, h('b', null, c.t), h('div', { class: 'mute' }, `${done}/${c.lines.length} lines done`))); });
+}
 function dictView(arg) {
   let gid = arg || state.dgroup || state.sgroup || state.level; state.dgroup = gid; save();
   const root = h('div'); main.append(root);
@@ -852,7 +872,7 @@ function dictView(arg) {
     root.replaceChildren();
     const ss = sents(gid); const pr = prog(gid); const done = ss.filter((_, i) => (pr[i] || 0) >= 90).length;
     root.append(h('h1', null, '✍️ Nghe chép chính tả'), h('p', { class: 'mute' }, 'Nghe từng câu, gõ lại những gì nghe được. Máy chấm từng chữ và chỉ chỗ sai.'),
-      srcSelect(gid, id => { gid = id; state.dgroup = id; save(); menu(); }, [...LEVELS, 'Mine']));
+      isC(gid) ? h('button', { class: 'ghost', onclick: () => go('dictc/' + gid.slice(1).split('.')[0]) }, '← Chọn hội thoại khác') : srcSelect(gid, id => { gid = id; state.dgroup = id; save(); menu(); }, [...LEVELS, 'Mine']));
     if (!ss.length) { root.append(h('div', { class: 'card' }, h('p', null, 'Bài này chưa có câu để chép. Chọn bài khác nhé.'))); return; }
     const first = Math.max(0, ss.findIndex((_, i) => (pr[i] || 0) < 90));
     root.append(h('div', { class: 'card' },
@@ -1102,12 +1122,14 @@ function quizView() {
     const lu = isU(gid) ? unitOf(gid) : null;
     root.replaceChildren(h('h1', null, 'Bài tập'),
       ...(lu && lu.listen ? [h('div', { class: 'card' }, h('b', null, '🎧 Nghe và bài tập trong sách'), h('p', { class: 'mute' }, `Bài ${lu.n}: nghe audio và làm ${lu.listen.parts.length} phần bài tập của sách, máy chấm đúng sai.`),
-        h('button', { class: 'acc big', onclick: () => { state.vgroup = gid; save(); go('listen/' + lu.n); } }, 'Làm bài tập nghe'))] : (lu ? [h('div', { class: 'card' }, h('b', null, '🎧 Nghe và bài tập trong sách'), h('p', { class: 'mute' }, 'Bài này chưa có phần nghe. Hiện mới làm xong bài 1, các bài còn lại tớ đang làm tiếp.'),
-        h('button', { class: 'ghost big', onclick: () => { state.vgroup = 'U1'; save(); go('listen/1'); } }, 'Mở bài 1'))] : [])),
-      isU(gid) ? h('h2', null, 'Ôn tập theo câu') : null,
+        h('button', { class: 'acc big', onclick: () => { state.vgroup = gid; save(); go('listen/' + lu.n); } }, 'Làm bài tập nghe'))] : []),
+      h('div', { class: 'card' }, h('b', null, '✍️ Nghe chép chính tả'), h('p', { class: 'mute' }, lu && lu.listen ? 'Nghe từng câu và gõ lại, máy chấm từng chữ. Chọn chép các câu của bài, hoặc chép từng đoạn hội thoại trong bài.' : 'Nghe từng câu và gõ lại, máy chấm từng chữ.'),
+        h('div', { class: 'row grow' }, h('button', { class: 'big', onclick: () => { state.dgroup = gid; save(); go('dict/' + gid); } }, 'Chép các câu của bài'),
+          lu && lu.listen && isU(gid) && gid[0] === 'U' ? h('button', { class: 'acc big', onclick: () => go('dictc/' + lu.n) }, 'Chép hội thoại') : '')),
+      isU(gid) ? h('h2', null, 'Ôn tập theo câu') : '',
       h('p', { class: 'mute' }, isU(gid) ? '10 câu lấy từ script của bài: điền từ vào chỗ trống, nghe câu chọn từ, rồi đọc to cả câu.' : '10 câu: chọn nghĩa, điền từ vào câu, và nghe rồi chọn từ.'),
       srcSelect(gid, id => { gid = id; state.vgroup = id; save(); menu(); }),
-      h('div', { class: 'card' }, h('button', { class: 'big', disabled: n < 4, onclick: run }, 'Làm bài'), n < 4 ? h('p', { class: 'mute' }, 'Cần ít nhất 4 từ trong bộ này.') : null));
+      h('div', { class: 'card' }, h('button', { class: 'big', disabled: n < 4, onclick: run }, 'Làm bài'), n < 4 ? h('p', { class: 'mute' }, 'Cần ít nhất 4 từ trong bộ này.') : ''));
   }
   function run() {
     const qs = makeQuiz(gid); let i = 0, right = 0; const wrong = [];
