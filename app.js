@@ -629,7 +629,7 @@ function listenView(n) {
   const norm = t => String(t).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
   main.append(h('button', { class: 'ghost', onclick: () => go(state.flow && state.flow.g === g ? 'path/' + g : 'quiz') }, '← Back'),
     h('h1', null, `🎧 Unit ${u.n}: ${u.en || u.vi}`),
-    h('p', { class: 'mute' }, 'Press play, do the exercise, then press “Check answers”. The script appears after you check.'));
+    h('p', { class: 'mute' }, 'Press play, do the exercise, then press “Check answers”. The script appears after you check. Your answers are saved automatically, so you can leave and come back.'));
   u.listen.parts.forEach(pt => {
     const card = h('div', { class: 'card lis' });
     card.append(h('b', null, pt.t), h('div', { class: 'mute' }, `Page ${pt.page}${pt.tn ? ' · ' + pt.tn : ''}`), h('p', null, pt.ins));
@@ -640,40 +640,49 @@ function listenView(n) {
       card.append(slot, h('a', { class: 'mute', href: 'https://drive.google.com/file/d/' + pt.track + '/view', target: '_blank', rel: 'noopener' }, 'Can’t hear it? Open the audio on Drive'));
     }
     const out = h('div', { 'aria-live': 'polite' });
-    let check = null; const sel = [];
+    let check = null; const sel = []; let snap = null, load = null;
+    state.lisd = state.lisd || {}; const SD = (state.lisd[g] = state.lisd[g] || {}); let ptm = null;
+    const persist = () => { clearTimeout(ptm); ptm = setTimeout(() => { if (snap) { SD[pt.k] = snap(); save(); } }, 300); };
     if (pt.kind === 'match') {
       if (pt.img) card.append(h('figure', { class: 'bigfig' }, h('img', { src: pt.img, alt: 'Picture' })));
       if (pt.pics) card.append(h('div', { class: 'picgrid' }, ...pt.pics.map(pc => h('figure', null, h('img', { src: pc.img, alt: 'Picture ' + pc.l }), h('figcaption', null, pc.l)))));
       else if (!pt.letters) card.append(h('div', { class: 'optlist' }, ...pt.opts.map(o => h('div', null, o))));
       const letters = pt.letters ? pt.letters.split('') : pt.pics ? pt.pics.map(pc => pc.l) : pt.opts.map(o => o.split('.')[0].trim());
       pt.items.forEach((it, i) => {
-        const sl = h('select', { 'aria-label': it.q }, h('option', { value: '' }, '...'), ...letters.map(l => h('option', { value: l }, l)));
+        const sl = h('select', { 'aria-label': it.q, onchange: persist }, h('option', { value: '' }, '...'), ...letters.map(l => h('option', { value: l }, l)));
         sel[i] = sl; card.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, `${i + 1}. ${it.q}`), sl));
       });
+      snap = () => sel.map(x => x.value); load = v => v.forEach((x, i) => { if (sel[i]) sel[i].value = x; });
       check = () => pt.items.map((it, i) => ({ ok: sel[i].value.toLowerCase() === it.a.toLowerCase(), ans: it.a, got: sel[i].value }));
     } else if (pt.kind === 'choice') {
+      const BS = [];
       pt.items.forEach((it, i) => {
-        sel[i] = -1; const row = h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`)); const bs = [];
-        const pw = h('div', { class: it.pics ? 'picopts' : '' }); it.o.forEach((o, k) => { const b = h('button', { class: 'ghost opt' + (it.pics ? ' picopt' : ''), onclick: () => { sel[i] = k; bs.forEach((x, j) => x.classList.toggle('pick', j === k)); } }, it.pics ? [h('img', { src: it.pics[k], alt: o }), String.fromCharCode(97 + k) + '. ' + o] : String.fromCharCode(97 + k) + '. ' + o); bs.push(b); pw.append(b); }); row.append(pw);
+        sel[i] = -1; const row = h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`)); const bs = []; BS[i] = bs;
+        const pw = h('div', { class: it.pics ? 'picopts' : '' }); it.o.forEach((o, k) => { const b = h('button', { class: 'ghost opt' + (it.pics ? ' picopt' : ''), onclick: () => { sel[i] = k; bs.forEach((x, j) => x.classList.toggle('pick', j === k)); persist(); } }, it.pics ? [h('img', { src: it.pics[k], alt: o }), String.fromCharCode(97 + k) + '. ' + o] : String.fromCharCode(97 + k) + '. ' + o); bs.push(b); pw.append(b); }); row.append(pw);
         card.append(row);
       });
+      snap = () => sel.slice(); load = v => v.forEach((k, i) => { if (k >= 0 && BS[i]) { sel[i] = k; BS[i].forEach((x, j) => x.classList.toggle('pick', j === k)); } });
       check = () => pt.items.map((it, i) => ({ ok: sel[i] === it.a, ans: String.fromCharCode(97 + it.a) + '. ' + it.o[it.a], got: sel[i] >= 0 ? String.fromCharCode(97 + sel[i]) : '' }));
     } else if (pt.kind === 'write') {
       if (pt.opts) card.append(h('div', { class: 'optlist' }, ...pt.opts.map(o => h('div', null, o))));
-      pt.items.forEach((it, i) => { sel[i] = h('input', { type: 'text', 'aria-label': it.q, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: pt.ph || 'Name' }); card.append(h('div', { class: 'listrow' }, pt.pics ? h('img', { class: 'faceimg', src: pt.pics[i].img, alt: it.q }) : null, h('div', { class: 't' }, it.q), sel[i])); });
+      pt.items.forEach((it, i) => { sel[i] = h('input', { type: 'text', 'aria-label': it.q, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: pt.ph || 'Name', oninput: persist }); card.append(h('div', { class: 'listrow' }, pt.pics ? h('img', { class: 'faceimg', src: pt.pics[i].img, alt: it.q }) : null, h('div', { class: 't' }, it.q), sel[i])); });
+      snap = () => sel.map(x => x.value); load = v => v.forEach((x, i) => { if (sel[i]) sel[i].value = x; });
       check = () => pt.items.map((it, i) => ({ ok: it.a.some(a => norm(a) === norm(sel[i].value)), ans: it.a[0], got: sel[i].value }));
     } else if (pt.kind === 'blank') {
       let k = 0;
-      pt.lines.forEach(ln => { const parts = ln.split('{}'); const row = h('p', { class: 'blankline' }); parts.forEach((tx, j) => { row.append(tx); if (j < parts.length - 1) { const inp = h('input', { type: 'text', class: 'blank', 'aria-label': 'Blank ' + (k + 1), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }); sel[k++] = inp; row.append(inp); } }); card.append(row); });
+      pt.lines.forEach(ln => { const parts = ln.split('{}'); const row = h('p', { class: 'blankline' }); parts.forEach((tx, j) => { row.append(tx); if (j < parts.length - 1) { const inp = h('input', { type: 'text', class: 'blank', 'aria-label': 'Blank ' + (k + 1), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: persist }); sel[k++] = inp; row.append(inp); } }); card.append(row); });
+      snap = () => sel.map(x => x.value); load = v => v.forEach((x, i) => { if (sel[i]) sel[i].value = x; });
       check = () => pt.ans.map((a, i) => ({ ok: [].concat(a).some(x => norm(x) === norm(sel[i].value)), ans: [].concat(a)[0], got: sel[i].value }));
     } else if (pt.kind === 'multi') {
-      pt.items.forEach((it, i) => { const row = h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`)); const bx = h('div', { class: 'cbrow' }); const cl = it.cols || pt.cols; sel[i] = cl.map(c => { const cb = h('input', { type: 'checkbox' }); bx.append(h('label', { class: 'cbx' }, cb, ' ' + c)); return cb; }); row.append(bx); card.append(row); });
+      pt.items.forEach((it, i) => { const row = h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`)); const bx = h('div', { class: 'cbrow' }); const cl = it.cols || pt.cols; sel[i] = cl.map(c => { const cb = h('input', { type: 'checkbox', onchange: persist }); bx.append(h('label', { class: 'cbx' }, cb, ' ' + c)); return cb; }); row.append(bx); card.append(row); });
+      snap = () => sel.map(r => r.map(c => c.checked)); load = v => v.forEach((r, i) => r.forEach((c, k) => { if (sel[i] && sel[i][k]) sel[i][k].checked = c; }));
       check = () => pt.items.map((it, i) => { const got = sel[i].map((cb, k) => cb.checked ? k : -1).filter(k => k >= 0); return { ok: got.join() === it.a.slice().sort().join(), ans: it.a.map(k => (it.cols || pt.cols)[k]).join(', ') || '(none)', got: got.map(k => (it.cols || pt.cols)[k]).join(', ') }; });
     } else if (pt.kind === 'repeat') {
       pt.items.forEach(t => card.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, t, ipaEl(t)), spk(t, false, 'Listen'))));
       pt.items.forEach(t => card.append(h('div', { class: 'lq' }, h('div', { class: 'mute' }, t), sayCheck(t, true))));
       if (pt.note) card.append(h('details', null, h('summary', null, pt.nt || 'Linking tips'), ...pt.note.map(x => h('p', { class: 'gnote' }, x))));
     }
+    if (load && SD[pt.k]) { try { load(SD[pt.k]); } catch (e) { /* bỏ qua */ } }
     if (check) {
       card.append(h('button', { class: 'big', onclick: () => {
         const r = check(); const okn = r.filter(x => x.ok).length;
@@ -682,7 +691,7 @@ function listenView(n) {
         out.replaceChildren(h('p', { class: 'center' }, h('b', null, `${okn}/${r.length} correct`)),
           ...r.map((x, i) => h('div', { class: 'listrow' }, h('div', { class: 't' }, `${i + 1}. `, x.ok ? '✔ Correct' : `✘ Your answer: ${x.got || '(none)'}. Correct answer: ${x.ans}`))));
         if (pt.script) out.append(h('details', { open: true }, h('summary', null, 'Script'), ...pt.script.map(cv => h('div', { class: 'card' }, h('b', null, cv[0]), ...cv.slice(1).map(l => h('div', { class: 'listrow' }, h('div', { class: 't' }, l, ipaEl(l.replace(/^[AB]:\s*/, ''))), spk(l.replace(/^[AB]:\s*/, ''), false, 'Listen')))))));
-      } }, 'Check answers'), out);
+      } }, 'Check answers'), h('button', { class: 'ghost', onclick: () => { delete SD[pt.k]; save(); route(); } }, '↺ Start over'), out);
       if (L[pt.k] !== undefined) card.append(h('p', { class: 'mute' }, `Last time: ${L[pt.k]}/${pt.items ? pt.items.length : pt.ans.length} correct`));
     } else card.append(out);
     main.append(card);
