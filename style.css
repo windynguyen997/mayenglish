@@ -223,3 +223,9 @@ input.blank{width:7.5em;margin:0 4px;padding:2px 8px;display:inline-block}
 .picgrid img{width:100%;border-radius:10px;display:block}
 .picgrid figcaption{font-weight:800;margin-top:2px}
 .faceimg{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:0 0 auto}
+
+.picopts{display:flex;gap:8px;flex-wrap:wrap}
+.lis .opt.picopt{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;flex:1 1 40%}
+.lis .opt.picopt img{max-width:100%;height:auto;border-radius:8px}
+.bigfig{margin:8px 0}.bigfig img{width:100%;height:auto;border-radius:10px}
+.cbrow{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0}.cbx{display:flex;align-items:center;gap:4px}.cbx input{width:20px;height:20px}
