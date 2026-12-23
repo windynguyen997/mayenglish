@@ -643,7 +643,23 @@ function listenView(n) {
     let check = null; const sel = []; let snap = null, load = null;
     state.lisd = state.lisd || {}; const SD = (state.lisd[g] = state.lisd[g] || {}); let ptm = null;
     const persist = () => { clearTimeout(ptm); ptm = setTimeout(() => { if (snap) { SD[pt.k] = snap(); save(); } }, 300); };
-    if (pt.kind === 'match') {
+    // Bảng như trong sách: mỗi nhóm một khung, mỗi dòng tích/điền theo cột
+    const tbl = pt.tbl || (pt.kind === 'choice' && pt.items.every(it => /^Person \d+: /.test(it.q)) ? pt.items.map(it => { const [p, a] = it.q.split(': '); return [p.replace('Person ', '') + '.', a]; }) : null);
+    const tmpl = c => c < 4 ? `minmax(0,1fr) repeat(${c},4.6em)` : `minmax(5.5em,1.4fr) repeat(${c},minmax(0,1fr))`;
+    let box = null, boxKey = null;
+    const tableRow = (title, cols, label, cells) => {
+      const key = title + '|' + cols.join('|');
+      if (key !== boxKey) { boxKey = key; box = h('div', { class: 'ptable' + (cols.length > 3 ? ' many' : '') }, h('div', { class: 'prow phead', style: 'grid-template-columns:' + tmpl(cols.length) }, h('b', null, title), ...cols.map(c => h('span', null, c)))); card.append(box); }
+      box.append(h('div', { class: 'lq prow', style: 'grid-template-columns:' + tmpl(cols.length) }, h('div', null, label), ...cells));
+    };
+    if (pt.kind === 'match' && pt.num) {
+      // Như sách: ghi số thứ tự đoạn hội thoại vào từng hình
+      const picks = pt.pics.map(pc => h('select', { 'aria-label': 'Number for picture ' + pc.l, onchange: e => { const v = e.target.value; if (v) picks.forEach(x => { if (x !== e.target && x.value === v) x.value = ''; }); persist(); } }, h('option', { value: '' }, '...'), ...pt.items.map((it, i) => h('option', { value: String(i + 1) }, String(i + 1)))));
+      card.append(h('div', { class: 'picgrid numgrid' }, ...pt.pics.map((pc, j) => h('figure', null, h('img', { src: pc.img, alt: 'Picture ' + pc.l }), h('figcaption', null, pc.l + '. ', picks[j])))));
+      pt.items.forEach((it, i) => { sel[i] = { get value() { const j = picks.findIndex(x => x.value === String(i + 1)); return j < 0 ? '' : pt.pics[j].l; } }; });
+      snap = () => sel.map(x => x.value); load = v => v.forEach((x, i) => { const j = pt.pics.findIndex(pc => pc.l === x); if (j >= 0 && i < pt.items.length) picks[j].value = String(i + 1); });
+      check = () => pt.items.map((it, i) => ({ ok: sel[i].value === it.a, ans: 'picture ' + it.a, got: sel[i].value && 'picture ' + sel[i].value }));
+    } else if (pt.kind === 'match') {
       if (pt.img) card.append(h('figure', { class: 'bigfig' }, h('img', { src: pt.img, alt: 'Picture' })));
       if (pt.pics) card.append(h('div', { class: 'picgrid' }, ...pt.pics.map(pc => h('figure', null, h('img', { src: pc.img, alt: 'Picture ' + pc.l }), h('figcaption', null, pc.l)))));
       else if (!pt.letters) card.append(h('div', { class: 'optlist' }, ...pt.opts.map(o => h('div', null, o))));
@@ -653,11 +669,20 @@ function listenView(n) {
         sel[i] = sl; card.append(h('div', { class: 'listrow' }, h('div', { class: 't' }, `${i + 1}. ${it.q}`), sl));
       });
       snap = () => sel.map(x => x.value); load = v => v.forEach((x, i) => { if (sel[i]) sel[i].value = x; });
-      check = () => pt.items.map((it, i) => ({ ok: sel[i].value.toLowerCase() === it.a.toLowerCase(), ans: it.a, got: sel[i].value }));
+      check = () => pt.items.map((it, i) => ({ ok: [it.a, ...(it.alt || [])].some(a => a.toLowerCase() === sel[i].value.toLowerCase()), ans: [it.a, ...(it.alt || [])].join(' / '), got: sel[i].value }));
     } else if (pt.kind === 'choice') {
       const BS = [];
+      // Sách chỉ đánh số, không in chữ (in ra là lộ đáp án âm đuôi)
+      const numOnly = u.n === 22 && pt.k === 'pr2';
       pt.items.forEach((it, i) => {
-        sel[i] = -1; const row = h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`)); const bs = []; BS[i] = bs;
+        if (tbl) {
+          const [title, label] = tbl[i];
+          sel[i] = -1; const bs = []; BS[i] = bs;
+          it.o.forEach((o, k) => bs.push(h('button', { class: 'ghost opt tick', 'aria-label': `${title} ${label}: ${o}`, onclick: () => { sel[i] = k; bs.forEach((x, j) => x.classList.toggle('pick', j === k)); persist(); } })));
+          tableRow(title, it.o, label, bs);
+          return;
+        }
+        sel[i] = -1; const row = h('div', { class: 'lq' }, h('div', null, numOnly ? `${i + 1}.` : `${i + 1}. ${it.q}`)); const bs = []; BS[i] = bs;
         const pw = h('div', { class: it.pics ? 'picopts' : '' }); it.o.forEach((o, k) => { const b = h('button', { class: 'ghost opt' + (it.pics ? ' picopt' : ''), onclick: () => { sel[i] = k; bs.forEach((x, j) => x.classList.toggle('pick', j === k)); persist(); } }, it.pics ? [h('img', { src: it.pics[k], alt: o }), String.fromCharCode(97 + k) + '. ' + o] : String.fromCharCode(97 + k) + '. ' + o); bs.push(b); pw.append(b); }); row.append(pw);
         card.append(row);
       });
@@ -665,7 +690,14 @@ function listenView(n) {
       check = () => pt.items.map((it, i) => ({ ok: sel[i] === it.a, ans: String.fromCharCode(97 + it.a) + '. ' + it.o[it.a], got: sel[i] >= 0 ? String.fromCharCode(97 + sel[i]) : '' }));
     } else if (pt.kind === 'write') {
       if (pt.opts) card.append(h('div', { class: 'optlist' }, ...pt.opts.map(o => h('div', null, o))));
-      pt.items.forEach((it, i) => { sel[i] = h('input', { type: 'text', 'aria-label': it.q, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: pt.ph || 'Name', oninput: persist }); card.append(h('div', { class: 'listrow' }, pt.pics ? h('img', { class: 'faceimg', src: pt.pics[i].img, alt: it.q }) : null, h('div', { class: 't' }, it.q), sel[i])); });
+      const inp = (it, ph) => h('input', { type: 'text', 'aria-label': it.q, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: ph, oninput: persist });
+      let grp = null;
+      if (pt.wt) pt.wt.rows.forEach(([label, ...ix]) => tableRow('', pt.wt.head, label, ix.map(i => (sel[i] = inp(pt.items[i], '')))));
+      else pt.items.forEach((it, i) => {
+        let text = it.q; sel[i] = inp(it, pt.ph || 'Name');
+        if (pt.grp) { const [g1, ...rest] = it.q.split(': '); text = rest.join(': '); if (g1 !== grp) { grp = g1; card.append(h('p', { class: 'grphead' }, g1)); } }
+        card.append(h('div', { class: 'listrow' }, pt.pics ? h('img', { class: 'faceimg', src: pt.pics[i].img, alt: it.q }) : null, h('div', { class: 't' }, text), sel[i]));
+      });
       snap = () => sel.map(x => x.value); load = v => v.forEach((x, i) => { if (sel[i]) sel[i].value = x; });
       check = () => pt.items.map((it, i) => ({ ok: it.a.some(a => norm(a) === norm(sel[i].value)), ans: it.a[0], got: sel[i].value }));
     } else if (pt.kind === 'blank') {
@@ -674,7 +706,12 @@ function listenView(n) {
       snap = () => sel.map(x => x.value); load = v => v.forEach((x, i) => { if (sel[i]) sel[i].value = x; });
       check = () => pt.ans.map((a, i) => ({ ok: [].concat(a).some(x => norm(x) === norm(sel[i].value)), ans: [].concat(a)[0], got: sel[i].value }));
     } else if (pt.kind === 'multi') {
-      pt.items.forEach((it, i) => { const row = h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`)); const bx = h('div', { class: 'cbrow' }); const cl = it.cols || pt.cols; sel[i] = cl.map(c => { const cb = h('input', { type: 'checkbox', onchange: persist }); bx.append(h('label', { class: 'cbx' }, cb, ' ' + c)); return cb; }); row.append(bx); card.append(row); });
+      pt.items.forEach((it, i) => {
+        const cl = it.cols || pt.cols;
+        sel[i] = cl.map(c => h('input', { type: 'checkbox', 'aria-label': `${it.q}: ${c}`, onchange: persist }));
+        if (tbl) { tableRow(tbl[i][0], cl, tbl[i][1], sel[i].map(cb => h('label', { class: 'cell' }, cb))); return; }
+        card.append(h('div', { class: 'lq' }, h('div', null, `${i + 1}. ${it.q}`), h('div', { class: 'cbrow' }, ...sel[i].map((cb, k) => h('label', { class: 'cbx' }, cb, ' ' + cl[k])))));
+      });
       snap = () => sel.map(r => r.map(c => c.checked)); load = v => v.forEach((r, i) => r.forEach((c, k) => { if (sel[i] && sel[i][k]) sel[i][k].checked = c; }));
       check = () => pt.items.map((it, i) => { const got = sel[i].map((cb, k) => cb.checked ? k : -1).filter(k => k >= 0); return { ok: got.join() === it.a.slice().sort().join(), ans: it.a.map(k => (it.cols || pt.cols)[k]).join(', ') || '(none)', got: got.map(k => (it.cols || pt.cols)[k]).join(', ') }; });
     } else if (pt.kind === 'repeat') {
@@ -682,16 +719,26 @@ function listenView(n) {
       pt.items.forEach(t => card.append(h('div', { class: 'lq' }, h('div', { class: 'mute' }, t), sayCheck(t, true))));
       if (pt.note) card.append(h('details', null, h('summary', null, pt.nt || 'Linking tips'), ...pt.note.map(x => h('p', { class: 'gnote' }, x))));
     }
+    if (pt.mig && SD[pt.k] && SD[pt.k].length === pt.mig.n) {
+      // Đề vừa được bổ sung câu theo sách: dời câu trả lời cũ về đúng vị trí mới
+      const v = []; pt.mig.map.forEach((to, from) => { if (to >= 0) v[to] = SD[pt.k][from]; });
+      const size = pt.kind === 'blank' ? pt.ans.length : pt.items.length;
+      SD[pt.k] = Array.from({ length: size }, (x, i) => v[i] !== undefined ? v[i] : pt.kind === 'choice' ? -1 : ''); save();
+    }
     if (load && SD[pt.k]) { try { load(SD[pt.k]); } catch (e) { /* bỏ qua */ } }
     if (check) {
+      const paint = on => { if (pt.kind === 'choice') card.querySelectorAll('.lq').forEach((row, i) => row.querySelectorAll('.opt').forEach((b, k) => { b.classList.remove('right', 'wrong'); if (on && k === pt.items[i].a) b.classList.add('right'); else if (on && k === sel[i]) b.classList.add('wrong'); })); };
+      let shown = false;
+      const setShown = on => { shown = on; out.hidden = !on; paint(on); hideBtn.textContent = on ? '🙈 Hide answers & explanation' : '👁 Show answers & explanation'; };
+      const hideBtn = h('button', { class: 'ghost', hidden: true, onclick: () => setShown(!shown) });
       card.append(h('button', { class: 'big', onclick: () => {
         const r = check(); const okn = r.filter(x => x.ok).length;
-        if (pt.kind === 'choice') card.querySelectorAll('.lq').forEach((row, i) => row.querySelectorAll('.opt').forEach((b, k) => { b.classList.remove('right', 'wrong'); if (k === pt.items[i].a) b.classList.add('right'); else if (k === sel[i]) b.classList.add('wrong'); }));
         const first = L[pt.k] === undefined; L[pt.k] = okn; if (first) { addXP(5); addQuest('right'); } save(); mark();
         out.replaceChildren(h('p', { class: 'center' }, h('b', null, `${okn}/${r.length} correct`)),
-          ...r.map((x, i) => h('div', { class: 'listrow' }, h('div', { class: 't' }, `${i + 1}. `, x.ok ? '✔ Correct' : `✘ Your answer: ${x.got || '(none)'}. Correct answer: ${x.ans}`))));
+          ...r.map((x, i) => h('div', { class: 'listrow' }, h('div', { class: 't' }, tbl ? `${tbl[i][0]} ${tbl[i][1]} · `.trim() + ' ' : pt.wt || pt.grp ? pt.items[i].q + ' · ' : `${i + 1}. `, x.ok ? '✔ Correct' : `✘ Your answer: ${x.got || '(none)'}. Correct answer: ${x.ans}`))));
         if (pt.script) out.append(h('details', { open: true }, h('summary', null, 'Script'), ...pt.script.map(cv => h('div', { class: 'card' }, h('b', null, cv[0]), ...cv.slice(1).map(l => h('div', { class: 'listrow' }, h('div', { class: 't' }, l, ipaEl(l.replace(/^[AB]:\s*/, ''))), spk(l.replace(/^[AB]:\s*/, ''), false, 'Listen')))))));
-      } }, 'Check answers'), h('button', { class: 'ghost', onclick: () => { delete SD[pt.k]; save(); route(); } }, '↺ Start over'), out);
+        hideBtn.hidden = false; setShown(true);
+      } }, 'Check answers'), hideBtn, h('button', { class: 'ghost', onclick: () => { delete SD[pt.k]; save(); route(); } }, '↺ Start over'), out);
       if (L[pt.k] !== undefined) card.append(h('p', { class: 'mute' }, `Last time: ${L[pt.k]}/${pt.items ? pt.items.length : pt.ans.length} correct`));
     } else card.append(out);
     main.append(card);
