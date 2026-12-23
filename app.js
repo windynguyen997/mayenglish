@@ -635,8 +635,14 @@ function listenView(n) {
     card.append(h('b', null, pt.t), h('div', { class: 'mute' }, `Page ${pt.page}${pt.tn ? ' · ' + pt.tn : ''}`), h('p', null, pt.ins));
     if (pt.track) {
       const slot = h('div', { class: 'audioslot' });
-      const open = () => slot.replaceChildren(h('iframe', { class: 'lisaudio', src: 'https://drive.google.com/file/d/' + pt.track + '/preview', allow: 'autoplay', title: 'Audio ' + pt.t }));
-      slot.append(h('button', { class: 'acc', onclick: open }, '▶ Play audio'));
+      // Khung nghe của Drive đôi khi không dừng được: nút Stop gỡ hẳn khung, mở lại là nghe từ đầu
+      const close = () => slot.replaceChildren(h('button', { class: 'acc', onclick: open }, '▶ Play audio'));
+      const open = () => {
+        main.querySelectorAll('.stopaudio').forEach(b => b.click()); // mỗi lúc chỉ một bài phát
+        slot.replaceChildren(h('iframe', { class: 'lisaudio', src: 'https://drive.google.com/file/d/' + pt.track + '/preview', allow: 'autoplay', title: 'Audio ' + pt.t }),
+          h('button', { class: 'ghost stopaudio', onclick: close }, '⏹ Stop audio'));
+      };
+      close();
       card.append(slot, h('a', { class: 'mute', href: 'https://drive.google.com/file/d/' + pt.track + '/view', target: '_blank', rel: 'noopener' }, 'Can’t hear it? Open the audio on Drive'));
     }
     const out = h('div', { 'aria-live': 'polite' });
