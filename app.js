@@ -1183,6 +1183,7 @@ function quizView() {
     const n = words(gid).length;
     const lu = isU(gid) ? unitOf(gid) : null;
     root.replaceChildren(h('h1', null, 'Bài tập'),
+      srcSelect(gid, id => { gid = id; state.vgroup = id; save(); menu(); }),
       ...(lu && lu.listen ? [h('div', { class: 'card' }, h('b', null, '🎧 Nghe và bài tập trong sách'), h('p', { class: 'mute' }, `Bài ${lu.n}: nghe audio và làm ${lu.listen.parts.length} phần bài tập của sách, máy chấm đúng sai.`),
         h('button', { class: 'acc big', onclick: () => { state.vgroup = gid; save(); go('listen/' + lu.n); } }, 'Làm bài tập nghe'))] : []),
       h('div', { class: 'card' }, h('b', null, '✍️ Nghe chép chính tả'), h('p', { class: 'mute' }, lu && lu.listen ? 'Nghe từng câu và gõ lại, máy chấm từng chữ. Chọn chép các câu của bài, hoặc chép từng đoạn hội thoại trong bài.' : 'Nghe từng câu và gõ lại, máy chấm từng chữ.'),
@@ -1190,7 +1191,6 @@ function quizView() {
           lu && lu.listen && isU(gid) && gid[0] === 'U' ? h('button', { class: 'acc big', onclick: () => go('dictc/' + lu.n) }, 'Chép hội thoại') : '')),
       isU(gid) ? h('h2', null, 'Ôn tập theo câu') : '',
       h('p', { class: 'mute' }, isU(gid) ? '10 câu lấy từ script của bài: điền từ vào chỗ trống, nghe câu chọn từ, rồi đọc to cả câu.' : '10 câu: chọn nghĩa, điền từ vào câu, và nghe rồi chọn từ.'),
-      srcSelect(gid, id => { gid = id; state.vgroup = id; save(); menu(); }),
       h('div', { class: 'card' }, h('button', { class: 'big', disabled: n < 4, onclick: run }, 'Làm bài'), n < 4 ? h('p', { class: 'mute' }, 'Cần ít nhất 4 từ trong bộ này.') : ''));
   }
   function run() {
